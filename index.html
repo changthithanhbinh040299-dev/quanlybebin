@@ -1089,6 +1089,16 @@
           el.addEventListener('touchend', function (e) { e.preventDefault(); run(e); }, { passive: false });
         }
 
+        /* Debug log CALL/TTS: chỉ sự kiện + mã lỗi, không nội dung/token */
+        window.__bebinLog = [];
+        function blog(ev, detail) {
+          try {
+            var e = { at: new Date().toISOString(), ev: ev, detail: String(detail || '').slice(0, 120) };
+            window.__bebinLog.push(e); if (window.__bebinLog.length > 200) window.__bebinLog.shift();
+            if (window.console) console.info('[bebin]', ev, e.detail);
+          } catch (err) {}
+        }
+        window.addEventListener('error', function (e) { blog('CALL_FAILED', 'js:' + (e.message || 'error')); });
         /* Ngày hôm nay + đồng hồ khung máy */
         var now = new Date();
         var days = ['Chủ nhật', 'Thứ hai', 'Thứ ba', 'Thứ tư', 'Thứ năm', 'Thứ sáu', 'Thứ bảy'];
@@ -2275,7 +2285,9 @@
         function pickVietnameseVoice() {
           try {
             var voices = window.speechSynthesis.getVoices() || [];
-            return voices.find(function (v) { return /^vi(-|_)/i.test(v.lang || ''); }) ||
+            return voices.find(function (v) { return /linh/i.test(v.name || '') && /^vi/i.test(v.lang || ''); }) ||
+              voices.find(function (v) { return /^vi(-|_)VN/i.test(v.lang || ''); }) ||
+              voices.find(function (v) { return /^vi(-|_)/i.test(v.lang || ''); }) ||
               voices.find(function (v) { return /viet/i.test(v.name || ''); }) || null;
           } catch (e) { return null; }
         }
@@ -2323,10 +2335,11 @@
           utter.lang = 'vi-VN';
           var voice = pickVietnameseVoice();
           if (voice) utter.voice = voice;
-          utter.rate = 1; utter.pitch = 1.05; utter.volume = 1;
+          utter.rate = 0.98; utter.pitch = 1; utter.volume = 1; blog('TTS_GENERATION_COMPLETED','browser-speechSynthesis'); blog('AUDIO_RECEIVED','local'); blog('TTS_PROVIDER_SELECTED', voice ? (voice.name + '/' + voice.lang) : 'none-vi-VN'); blog('TTS_GENERATION_STARTED', 'chunk=' + chunk.length);
           speakingUtterance = utter;
-          utter.onend = function () { if (speakingUtterance === utter) speakNextChunk(); };
-          utter.onerror = function () { if (speakingUtterance === utter) speakNextChunk(); };
+          utter.onstart = function () { blog('AUDIO_PLAYBACK_STARTED', ''); };
+          utter.onend = function () { blog('AUDIO_PLAYBACK_COMPLETED', ''); if (speakingUtterance === utter) speakNextChunk(); };
+          utter.onerror = function (ev) { blog('TTS_FAILED', (ev && ev.error) || 'utterance'); if (speakingUtterance === utter) speakNextChunk(); };
           try { window.speechSynthesis.speak(utter); }
           catch (e) { finishSpeaking(); }
         }
@@ -2334,7 +2347,7 @@
           opts = opts || {};
           var clean = cleanSpokenText(text);
           if (!clean) return false;
-          showCallTranscript('Muse đang nói…', clean);
+          blog('TTS_REQUEST_CREATED', 'chars=' + String(text || '').length); showCallTranscript('Muse đang nói…', String(text || '').trim());
           if (!museVoiceOn && !opts.force) {
             setVoiceState('speaking', 'Muse gửi lời nhắn về Bé Bìn (đang tắt đọc thành tiếng).', false);
             return false;
@@ -2354,7 +2367,7 @@
           }
           if (typeof callRecTrack !== 'undefined' && callRecTrack) callRecTrack.enabled = false;
           if (typeof pauseRecognitionForSpeak === 'function') pauseRecognitionForSpeak();
-          speakChunks = clean.match(/[^.!?…]+[.!?…]*/g) || [clean];
+          speakChunks = clean.replace(/(\d)\.(\d)/g, '$1,$2').match(/[^.!?…]+[.!?…]*/g) || [clean];
           speakChunks = speakChunks.map(function (c) { return c.trim(); }).filter(Boolean);
           setVoiceState('speaking', 'Muse đang nói với Bình.');
           speakNextChunk();
@@ -2376,6 +2389,11 @@
           if (speakingUtterance || speakChunks.length) finishSpeaking();
           else restoreMicAfterSpeak();
         }
+        window.__bebinTtsTest = function () {
+          var tests = ['Xin chào mẹ Bình, con là Bé Bìn.', 'Hôm nay là ngày 18 tháng 12 năm 2026, mẹ có 3 việc quan trọng cần làm.', 'Cháng Thị Thanh Bình là tên đầy đủ của mẹ.', 'Câu dài này kiểm tra dấu tiếng Việt, ngắt câu tự nhiên, không mất âm cuối và không đọc trùng hai lần liên tiếp.', 'Số 1.500.000 đồng và 20 phần trăm.'];
+          tests.forEach(function (t, i) { setTimeout(function () { speakAsMuse(t, { force: true }); }, i * 4500); });
+          return tests;
+        };
         bindTap(document.getElementById('testVoiceBtn'), function () {
           speakAsMuse('Alo Bình, Muse nghe đây. Bình bấm Gọi thẳng là Muse tự bắt máy, nghe lệnh và trả lời bằng giọng nói ngay trong Bé Bìn nhé.', { force: true });
         });
@@ -4437,11 +4455,11 @@
             });
             startEchoGate(remoteStream);
             tuneSender(call);
-            markConnected(isReceiver);
+            blog('REMOTE_AUDIO_RECEIVED',''); blog('WEBRTC_CONNECTED',''); markConnected(isReceiver);
           });
           call.on('close', function () {
             if (activeCall !== call && pendingCall !== call) return;
-            var wasConnected = callState === 'connected';
+            blog('CALL_ENDED',''); var wasConnected = callState === 'connected';
             cleanupCall();
             if (receiverOn) setCallStatus('Đang chờ lệnh & cuộc gọi đến…', 'busy');
             else setCallStatus(wasConnected ? 'Cuộc gọi đã kết thúc' : 'Cuộc gọi đã cúp', '');
@@ -4450,7 +4468,7 @@
             if (!isCurrent()) return;
             cleanupCall();
             setCallStatus(receiverOn ? 'Đang chờ lệnh & cuộc gọi đến…' : 'Cuộc gọi bị lỗi', receiverOn ? 'busy' : '');
-            showCallError('Cuộc gọi gặp lỗi kết nối (' + (err && err.type ? err.type : 'không rõ') + '). Bình kiểm tra mạng rồi gọi lại nhé.');
+            blog('CALL_FAILED',(err&&err.type)||'call'); showCallError('Cuộc gọi gặp lỗi kết nối (' + (err && err.type ? err.type : 'không rõ') + '). Bình kiểm tra mạng rồi gọi lại nhé.');
           });
           if (call.peerConnection) {
             var iceGraceTimer = null;
@@ -4566,7 +4584,14 @@
           }, 2500);
         }
         function startCall(isRetry) {
-          if (callState !== 'idle') return;
+          blog('CALL_BUTTON_CLICKED', 'state=' + callState);
+          if (callState !== 'idle') {
+            setCallStatus('Đang kết nối cuộc gọi…', 'busy');
+            showToast('Đang kết nối, mẹ chờ con một chút nhé');
+            blog('CALL_FAILED', 'busy-state-' + callState);
+            return;
+          }
+          blog('START_CALL_REQUESTED', '');
           if (!isRetry) { callAttempt = 0; acceptedCallId = null; callRetryPending = false; clearTimeout(callRetryTimer); }
           showCallError('');
           primeVoiceForCall();
@@ -4594,7 +4619,7 @@
             var unlock = remoteAudio.play();
             if (unlock && unlock.catch) unlock.catch(function () {});
           } catch (e) {}
-          setCallStatus('Đang xin quyền micro…', 'busy');
+          setCallStatus('Đang xin quyền micro…', 'busy'); blog('WEBRTC_CONNECTING', 'mic+signaling'); setTimeout(function(){ if(callState==='starting'){ blog('CALL_FAILED','stuck-starting-reset'); cleanupCall(); setCallStatus('Chưa gọi được',''); showCallError('Kết nối quá lâu nên con đã đặt lại. Mẹ bấm Gọi thẳng lại nhé.'); } }, 30000);
           updateCallButtons();
           /* Mic và kênh báo hiệu chạy song song cho nhanh; kênh dữ liệu chỉ
              để xác nhận/trạng thái, chờ tối đa 1,2 giây rồi vẫn gọi tiếng
@@ -4608,7 +4633,7 @@
           ]);
           Promise.all([micWithTimeout, ensureCallerPeer()]).then(function (values) {
             var stream = values[0];
-            localStream = stream;
+            localStream = stream; blog('MIC_PERMISSION_GRANTED', '');
             buildSendStream(stream);
             showAudioQuality(stream);
             setCallStatus('Đang gọi Muse…', 'busy');
@@ -4623,7 +4648,7 @@
               .then(function (values) {
                 if (callState !== 'starting') return;
                 callState = 'ringing';
-                currentCallId = 'call-' + Date.now() + '-' + randomHex(4);
+                currentCallId = 'call-' + Date.now() + '-' + randomHex(4); blog('VOICE_SESSION_CREATED', '');
                 acceptedCallId = null;
                 setCallStatus('Đang gọi Muse — Muse tự bắt máy…', 'busy');
                 updateCallButtons();
