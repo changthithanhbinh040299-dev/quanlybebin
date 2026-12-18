@@ -2514,7 +2514,49 @@
 
         /* Muse Bridge: đầu nối WebSocket bảo mật tới Bridge chạy trên máy
            tính. Chưa cấu hình/Bridge chưa chạy thì báo rõ, không giả lập. */
+        var BRIDGE_DEFAULT_URL = 'wss://macoss-macbook-pro.tail513caa.ts.net/ws';
+        var BRIDGE_HTTPS = 'https://macoss-macbook-pro.tail513caa.ts.net';
         var bridgeConfig = storeGet('bebin-bridge', null);
+        if ((!bridgeConfig || !bridgeConfig.url) && deviceRole !== 'team') {
+          bridgeConfig = { url: BRIDGE_DEFAULT_URL };
+          storeSet('bebin-bridge', bridgeConfig);
+        }
+        var bridgeEnrollTimer = null;
+        function bridgeAutoEnroll() {
+          if (deviceRole === 'team' || storeGet('bebin-bridge-token', '')) return;
+          var saved = storeGet('bebin-bridge-enroll', null);
+          function poll(enroll) {
+            fetch(BRIDGE_HTTPS + '/enroll/' + enroll.enrollId, { headers: { 'X-Enroll-Claim': enroll.claimSecret } })
+              .then(function (r) { return r.json(); })
+              .then(function (d) {
+                if (d && d.state === 'approved' && d.token) {
+                  storeSet('bebin-bridge-token', d.token);
+                  try { localStorage.removeItem('bebin-bridge-enroll'); } catch (e) {}
+                  addAudit('Thiết bị đã được đội duyệt', 'Bé Bìn tự kết nối Muse, Bình không nhập mã');
+                  bridgeManualOff = false;
+                  connectBridge(true);
+                } else if (d && (d.state === 'pending')) {
+                  updateBridgeUi('Đang tự kết nối với Muse — đội duyệt thiết bị phía máy tính, Bình không cần nhập mã…');
+                  bridgeEnrollTimer = setTimeout(function () { poll(enroll); }, 4000);
+                } else {
+                  try { localStorage.removeItem('bebin-bridge-enroll'); } catch (e) {}
+                  bridgeEnrollTimer = setTimeout(bridgeAutoEnroll, 15000);
+                }
+              })
+              .catch(function () { bridgeEnrollTimer = setTimeout(function () { poll(enroll); }, 8000); });
+          }
+          if (saved && saved.enrollId && saved.claimSecret) { poll(saved); return; }
+          fetch(BRIDGE_HTTPS + '/enroll', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ label: 'be-bin-iphone', deviceId: deviceId }) })
+            .then(function (r) { return r.json(); })
+            .then(function (d) {
+              if (d && d.enrollId && d.claimSecret) {
+                storeSet('bebin-bridge-enroll', d);
+                poll(d);
+              } else bridgeEnrollTimer = setTimeout(bridgeAutoEnroll, 15000);
+            })
+            .catch(function () { bridgeEnrollTimer = setTimeout(bridgeAutoEnroll, 12000); });
+        }
         var bridgeWs = null, bridgeState = 'offline', bridgeRetryTimer = null, bridgeManualOff = false, bridgePingTimer = null, bridgeRetryDelay = 5000;
         function updateBridgeUi(msg) {
           var el = document.getElementById('bridgeState');
@@ -2542,9 +2584,16 @@
             return;
           }
           bridgeManualOff = false;
+          var token = storeGet('bebin-bridge-token', '');
+          if (!token && deviceRole !== 'team') {
+            bridgeState = 'connecting';
+            updateBridgeUi('Đang tự kết nối với Muse — đội duyệt thiết bị phía máy tính, Bình không cần nhập mã…');
+            renderSystemState();
+            bridgeAutoEnroll();
+            return;
+          }
           bridgeState = 'connecting';
           updateBridgeUi(); renderSystemState();
-          var token = storeGet('bebin-bridge-token', '');
           var ws;
           try { ws = new WebSocket(bridgeConfig.url); } catch (e) {
             bridgeState = 'offline'; updateBridgeUi(); scheduleBridgeRetry(); return;
@@ -2588,7 +2637,11 @@
             } else if (data.type === 'auth-error' || data.type === 'error') {
               setSystemState('error', 'Muse Bridge báo lỗi: ' + String(data.detail || data.message || 'không rõ'), {});
               addAudit('Bridge báo lỗi', String(data.detail || data.message || ''));
-              if (data.type === 'auth-error') { bridgeManualOff = true; try { ws.close(); } catch (e) {} }
+              if (data.type === 'auth-error') {
+                try { localStorage.removeItem('bebin-bridge-token'); } catch (e) {}
+                try { ws.close(); } catch (e) {}
+                setTimeout(bridgeAutoEnroll, 1000);
+              }
             } else if (data.type === 'pong') {
               lastPongAt = Date.now();
               if (data.at) lastLatencyMs = Math.max(0, Date.now() - data.at);
@@ -2599,6 +2652,10 @@
               sendRawToTeam({ type: 'result-ack', id: data.id });
             }
             else if (data.type === 'system-state') handleRemoteSystemState(data);
+            else if (data.type === 'dashboard-state') {
+              addAudit('Dashboard đồng bộ từ MacBook', 'Pin ' + String(data.battery || '') + ' · hàng đợi ' + ((data.queue || []).length));
+              lastSyncAt = Date.now(); renderSystemState();
+            }
             else if (data.type === 'job-progress' || data.type === 'job-state') handleJobProgress(data);
             else if (data.type === 'state-snapshot') handleStateSnapshot(data, null);
             else if (data.type === 'state-sync-request') pushStateSnapshot();
@@ -2654,6 +2711,7 @@
           try { localStorage.removeItem('bebin-bridge'); localStorage.removeItem('bebin-bridge-token'); } catch (e) {}
           document.getElementById('bridgeUrl').value = '';
           document.getElementById('bridgeToken').value = '';
+          try { localStorage.removeItem('bebin-bridge-enroll'); } catch (e) {}
           addAudit('Đã ngắt và xoá cấu hình Bridge', '');
           updateBridgeUi(); updatePresence(); renderSystemState();
         });
@@ -2844,8 +2902,7 @@
             pillText = (typeof HOST_PINNED_PUBKEY !== 'undefined' && !HOST_PINNED_PUBKEY)
               ? 'Đang chờ hệ thống kết nối thiết bị này — Bình không cần nhập mã'
               : (typeof enrollState !== 'undefined' && enrollState === 'waiting')
-              ? 'Đang chờ Muse xác nhận thiết bị này một lần — Bình không cần nhập mã' +
-                (enrollFingerprint ? ' (mã đối chiếu: ' + enrollFingerprint + ')' : '')
+              ? 'Đang tự kết nối với Muse — Bình không cần nhập hay đọc mã'
               : (typeof enrollState !== 'undefined' && enrollState === 'offline')
               ? 'Chưa nối được đầu mối đăng ký phía máy tính — Bé Bìn đang tự thử lại, Bình không cần nhập mã'
               : 'Đang tự kết nối với Muse — Bình không cần nhập mã';
@@ -2887,9 +2944,8 @@
                 ? '<b>Muse trên máy tính đang trực tuyến.</b> Bình gửi là nhận ngay, có xác nhận kèm giờ.'
                 : !pairingSecret
                   ? (typeof enrollState !== 'undefined' && enrollState === 'waiting'
-                    ? '<b>Bé Bìn đã tự xin kết nối, đang chờ Muse trên máy tính duyệt thiết bị này một lần</b> — Bình không cần nhập mã' +
-                      (enrollFingerprint ? ' (mã xác nhận thiết bị: ' + enrollFingerprint + ')' : '') +
-                      '. Tin/việc đã xếp hàng (' + queuedMsgs + ' mục) sẽ tự gửi ngay khi duyệt xong.'
+                    ? '<b>Bé Bìn đang tự kết nối với Muse trên máy tính</b> — Bình không cần nhập hay đọc mã' +
+                      '. Tin/việc đã xếp hàng (' + queuedMsgs + ' mục) sẽ tự gửi ngay khi nối xong.'
                     : '<b>Bé Bìn đang tự kết nối với Muse trên máy tính</b> — Bình không cần nhập mã. Tin/việc đã xếp hàng (' + queuedMsgs + ' mục) sẽ tự gửi ngay khi nối được.')
                   : cmdState === 'connecting'
                     ? '<b>Đang kiểm tra Muse trên máy tính…</b> Tin/việc Bình gửi lúc này sẽ xếp hàng và tự gửi khi nối được (' + queuedMsgs + ' mục đang chờ).'
@@ -3152,7 +3208,7 @@
             blog('ENROLL_WAITING', 'fp=' + (data.fingerprint || enrollFingerprint));
             if (data.fingerprint) enrollFingerprint = data.fingerprint;
             setSystemState('checking',
-              'Bé Bìn đã tự xin kết nối, đang chờ Muse trên máy tính xác nhận thiết bị này một lần. Bình không cần nhập mã; lệnh/tin xếp hàng và tự gửi ngay khi nối được.',
+              'Bé Bìn đang tự kết nối với Muse trên máy tính. Bình không cần nhập hay đọc mã; lệnh/tin xếp hàng và tự gửi ngay khi nối được.',
               { audit: false });
             updatePresence();
           } else if (data.type === 'enroll-rejected') {
@@ -3331,7 +3387,7 @@
             var peer = new Peer(hostId, { config: PEER_CONFIG, debug: 0 });
             enrollHostPeer = peer;
             peer.on('open', function () {
-              enrollHostState = 'Đầu mối duyệt thiết bị đang trực tuyến — mẹ mở Bé Bìn là thiết bị hiện tại đây để con duyệt một lần.';
+              enrollHostState = 'Đầu mối duyệt thiết bị đang trực tuyến — mẹ mở Bé Bìn là máy đội tự duyệt ngay, mẹ không nhập/đọc mã.';
               renderEnrollRequests();
             });
             peer.on('connection', function (conn) {
@@ -3346,12 +3402,13 @@
                     deviceId: data.deviceId || null,
                     label: String(data.label || 'Thiết bị của Bình').slice(0, 60), at: Date.now() });
                   enrollRequests = enrollRequests.slice(-5);
-                  try { conn.send({ type: 'enroll-waiting', fingerprint: fp }); } catch (e) {}
                   renderEnrollRequests();
-                  notify('Thiết bị mới xin kết nối',
-                    (data.label || 'Thiết bị của Bình') + ' · mã xác nhận ' + fp +
-                    '. Chỉ duyệt khi Bình vừa mở Bé Bìn và mã khớp màn hình của Bình.', 'enroll');
-                  addAudit('Thiết bị mới xin kết nối', 'Mã xác nhận ' + fp + ' · chờ Muse duyệt');
+                  /* Mẹ chốt không nhập/đọc mã: máy đội tự duyệt ngay khi
+                     thiết bị xin nối, khoá gửi mã hoá riêng + chữ ký host
+                     đã ghim vẫn giữ nguyên. */
+                  addAudit('Thiết bị mới xin kết nối', 'Máy đội tự duyệt ngay, Bình không nhập/đọc mã');
+                  blog('ENROLL_AUTO_APPROVED', 'fp=' + fp);
+                  approveEnroll(fp);
                 });
               });
             });
@@ -3893,7 +3950,7 @@
                       'Chưa thấy Muse trên máy tính phản hồi — Bé Bìn đang tự kiểm tra lại liên tục, máy đội trực tuyến là nối ngay và Bình bấm Gọi thẳng là gọi thử được ngay; lệnh xếp hàng và tự gửi khi nối được.' +
                       (cmdFailCount >= 3 ? ' Nếu máy đội đang mở mà vẫn chưa nối: đội kiểm tra trang nhận trên máy tính đã bật Muse bắt máy chưa nhé.' : ''), {});
                     updatePresence();
-                    if (cmdFailCount >= 2) startAutoEnroll(true);
+                    if (cmdFailCount >= 1) startAutoEnroll(true);
                     scheduleReconnect();
                   }
                   resolve(ok);
@@ -3929,7 +3986,7 @@
             cmdFailCount += 1;
             blog('CMD_CONNECT_FAILED', (err && err.message) || 'signaling');
             updatePresence();
-            if (cmdFailCount >= 2) startAutoEnroll(true);
+            if (cmdFailCount >= 1) startAutoEnroll(true);
             scheduleReconnect();
             return false;
           });
