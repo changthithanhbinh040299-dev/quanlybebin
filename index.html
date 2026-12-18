@@ -2813,6 +2813,7 @@
         var receiverMicOk = true;
         var callVolume = 100; /* mở app luôn loa 100%, mẹ tự kéo giảm trong phiên khi muốn */
         var callState = 'idle'; /* idle | starting | ringing | connected */
+        var pendingCallAfterEnroll = false; /* nhấn Gọi ảo khi chưa enroll: enroll xong tự gọi tiếp, mẹ không bấm lần hai */
         var receiverOn = false, callTimerInt = null, callStartedAt = 0, ringTimeout = null;
         /* Máy đội bật nhận một lần là nhớ luôn: tải lại trang tự bật lại chờ
            Bình gọi, không cần ai cầm giữ máy bấm lại. Chỉ tắt khi bấm Tắt. */
@@ -3319,6 +3320,7 @@
               setSystemState('checking', 'Đã kết nối với Muse, đang xác thực và đồng bộ…', { audit: false });
               updatePresence();
               connectCommandChannel();
+              if (pendingCallAfterEnroll) { pendingCallAfterEnroll = false; setTimeout(function () { startCall(); }, 300); }
               });
             }).catch(function () {
               enrollState = 'offline';
@@ -4829,10 +4831,11 @@
             showToast('Đã chuyển máy này về máy Bình gọi — đang gọi Muse…');
           }
           if (!pairingSecret) {
+            pendingCallAfterEnroll = true;
             startAutoEnroll();
-            setCallStatus('Đang tự kết nối với Muse…', 'busy');
-            showCallError('Bé Bìn đang tự xin kết nối với Muse trên máy tính, Bình không cần nhập mã. Muse duyệt thiết bị một lần phía máy tính, thấy trạng thái trực tuyến là Bình bấm Gọi thẳng gọi ngay.');
-            showToast('Đang tự kết nối với Muse — Bình không cần nhập mã');
+            setCallStatus('Đang gọi Muse…', 'busy');
+            showCallError('');
+            showToast('Đang gọi Muse — con tự kết nối và bắt máy, mẹ không cần bấm thêm');
             return;
           }
           /* Bấm gọi là kiểm tra/nối lại máy đội ngay trong cùng lần bấm,
