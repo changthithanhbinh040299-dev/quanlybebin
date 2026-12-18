@@ -2335,7 +2335,7 @@
           utter.lang = 'vi-VN';
           var voice = pickVietnameseVoice();
           if (voice) utter.voice = voice;
-          utter.rate = 0.97; utter.pitch = 1.04; utter.volume = 1; blog('TTS_GENERATION_COMPLETED','browser-speechSynthesis'); blog('AUDIO_RECEIVED','local'); blog('TTS_PROVIDER_SELECTED', voice ? (voice.name + '/' + voice.lang) : 'none-vi-VN'); blog('TTS_GENERATION_STARTED', 'chunk=' + chunk.length);
+          utter.rate = 0.97; utter.pitch = 1.04; utter.volume = 1; /* Linh vi-VN: trong trẻo, ấm, hơi cao/sáng, ngắt câu tự nhiên, loa 100% */ blog('TTS_GENERATION_COMPLETED','browser-speechSynthesis'); blog('AUDIO_RECEIVED','local'); blog('TTS_PROVIDER_SELECTED', voice ? (voice.name + '/' + voice.lang) : 'none-vi-VN'); blog('TTS_GENERATION_STARTED', 'chunk=' + chunk.length);
           speakingUtterance = utter;
           utter.onstart = function () { blog('AUDIO_PLAYBACK_STARTED', ''); };
           utter.onend = function () { blog('AUDIO_PLAYBACK_COMPLETED', ''); if (speakingUtterance === utter) speakNextChunk(); };
@@ -2691,11 +2691,15 @@
         var reconnectTimer = null, reconnectDelay = 2000;
         var heartbeatTimer = null, lastPongAt = 0;
         var receiverConns = [];
+        /* Một đầu mối MacBook làm chính; TURN mặc định PeerJS chỉ là
+           đường relay dự phòng khi NAT chặn ICE trực tiếp (cloud dự
+           phòng sau, không thay Muse Core trên MacBook). */
         var PEER_CONFIG = { iceServers: [
           { urls: 'stun:stun.l.google.com:19302' },
           { urls: 'stun:stun1.l.google.com:19302' },
-          { urls: 'stun:stun.cloudflare.com:3478' }
-        ] };
+          { urls: 'stun:stun.cloudflare.com:3478' },
+          { urls: 'turn:0.peerjs.com:3478', username: 'peerjs', credential: 'peerjsp' }
+        ], sdpSemantics: 'unified-plan' };
         /* Thư viện gọi chỉ từ một CDN là điểm chết duy nhất: CDN đó lỗi/
            bị chặn là gọi không được. Tự tải dự phòng từ 3 nguồn. */
         var peerLibPromise = null;
@@ -2827,6 +2831,8 @@
               : (typeof enrollState !== 'undefined' && enrollState === 'waiting')
               ? 'Đang chờ Muse xác nhận thiết bị này một lần — Bình không cần nhập mã' +
                 (enrollFingerprint ? ' (mã đối chiếu: ' + enrollFingerprint + ')' : '')
+              : (typeof enrollState !== 'undefined' && enrollState === 'offline')
+              ? 'Chưa nối được đầu mối đăng ký phía máy tính — Bé Bìn đang tự thử lại, Bình không cần nhập mã'
               : 'Đang tự kết nối với Muse — Bình không cần nhập mã';
             miniText = (typeof HOST_PINNED_PUBKEY !== 'undefined' && !HOST_PINNED_PUBKEY)
               ? 'Chờ hệ thống kết nối…' : 'Đang tự kết nối…';
@@ -2919,6 +2925,7 @@
         var enrollRetryDelay = 5000, enrollKeyCache = null;
         var enrollHostPeer = null, enrollHostRetryTimer = null, enrollHostState = '';
         var enrollRequests = []; /* phía máy tính: thiết bị mới đang chờ duyệt */
+        var enrollStartedAt = 0, enrollWaitingSince = 0, enrollGen = 0;
 
         function b64uEncode(buf) {
           var bytes = new Uint8Array(buf), bin = '';
@@ -2976,25 +2983,53 @@
           enrollRetryDelay = Math.min(Math.round(enrollRetryDelay * 1.6), 30000);
         }
         function stopAutoEnroll() {
+          enrollGen += 1;
           clearTimeout(enrollRetryTimer);
-          clearTimeout(enrollResendTimer);
+          clearInterval(enrollResendTimer);
           if (enrollConn) { try { enrollConn.close(); } catch (e) {} enrollConn = null; }
           if (enrollPeer) { try { enrollPeer.destroy(); } catch (e) {} enrollPeer = null; }
           enrollState = 'idle';
+          enrollStartedAt = 0;
+          enrollWaitingSince = 0;
+        }
+        /* Enroll kẹt ở requesting/waiting (yêu cầu đã đi tới đầu mối cũ,
+           tab test đã đóng, iOS cho kết nối ngủ mà không báo close) thì
+           trước đây startAutoEnroll cứ trả về sớm và máy tính chính
+           không bao giờ thấy yêu cầu duyệt. Dựng lại enroll từ đầu:
+           mã xác nhận thiết bị không đổi nên phía máy tính chỉ thay
+           kết nối cũ bằng kết nối mới, không sinh thiết bị lạ. */
+        function restartAutoEnroll(reason) {
+          blog('ENROLL_RESTART', reason || 'stale');
+          var keepForce = forceReenroll;
+          stopAutoEnroll();
+          forceReenroll = keepForce;
+          startAutoEnroll(keepForce);
         }
         function startAutoEnroll(force) {
           if (force) forceReenroll = true;
-          if ((pairingSecret && !forceReenroll) || deviceRole === 'team' || receiverOn || receiverDesired) return;
+          if ((pairingSecret && !forceReenroll) || deviceRole === 'team' || receiverOn ||
+              (receiverDesired && deviceRole === 'team')) return;
           if (!HOST_PINNED_PUBKEY) { enrollState = 'offline'; updatePresence(); return; }
-          if (enrollState === 'requesting') return;
-          if (enrollState === 'waiting' && enrollConn && enrollConn.open) return;
+          if (enrollState === 'requesting') {
+            if (enrollStartedAt && Date.now() - enrollStartedAt > 25000) restartAutoEnroll('requesting-stale');
+            return;
+          }
+          if (enrollState === 'waiting' && enrollConn && enrollConn.open) {
+            if (enrollWaitingSince && Date.now() - enrollWaitingSince > 120000) restartAutoEnroll('waiting-stale');
+            return;
+          }
           enrollState = 'requesting';
+          enrollStartedAt = Date.now();
+          enrollWaitingSince = 0;
+          var gen = ++enrollGen;
           updatePresence();
           Promise.all([ensurePeerLib(), deviceKeyPair()]).then(function (values) {
+            if (gen !== enrollGen) return;
             if ((pairingSecret && !forceReenroll) || deviceRole === 'team') { enrollState = 'idle'; return; }
             if (!values[0]) throw new Error('no-peer-lib');
             var keys = values[1];
             return fingerprintOf(keys.pubJwk).then(function (fp) {
+              if (gen !== enrollGen) return;
               enrollFingerprint = fp;
               if (enrollPeer && !enrollPeer.destroyed) { try { enrollPeer.destroy(); } catch (e) {} }
               var peer = new Peer(undefined, { config: PEER_CONFIG, debug: 0 });
@@ -3006,6 +3041,9 @@
                 settled = true;
                 clearTimeout(openTimer);
                 enrollState = 'offline';
+                enrollStartedAt = 0;
+                enrollWaitingSince = 0;
+                blog('ENROLL_FAILED', 'retry-scheduled');
                 if (enrollConn) { try { enrollConn.close(); } catch (e) {} enrollConn = null; }
                 try { whichPeer.destroy(); } catch (e) {}
                 if (enrollPeer === whichPeer) enrollPeer = null;
@@ -3022,11 +3060,21 @@
                   clearTimeout(openTimer);
                   settled = true;
                   enrollRetryDelay = 5000;
+                  if (!enrollWaitingSince) enrollWaitingSince = Date.now();
+                  blog('ENROLL_REQUEST_SENT', 'fp=' + enrollFingerprint);
                   sendEnrollRequest(conn, keys);
                   /* Muse phía máy tính chưa duyệt ngay thì nhắc lại yêu
-                     cầu trên cùng kết nối, không bắt Bình làm gì. */
+                     cầu trên cùng kết nối, không bắt Bình làm gì. Chờ quá
+                     120 giây mà chưa được duyệt thì dựng enroll mới để
+                     yêu cầu chắc chắn tới đầu mối đang trực tuyến hiện
+                     tại, không kẹt ở đầu mối cũ đã đóng. */
                   clearInterval(enrollResendTimer);
                   enrollResendTimer = setInterval(function () {
+                    if (enrollWaitingSince && Date.now() - enrollWaitingSince > 120000 &&
+                        enrollState !== 'rejected') {
+                      restartAutoEnroll('waiting-watchdog');
+                      return;
+                    }
                     if (enrollState === 'waiting' && enrollConn === conn && conn.open) {
                       sendEnrollRequest(conn, keys);
                     }
@@ -3047,8 +3095,17 @@
               });
               peer.on('error', function (err) {
                 /* peer-unavailable: đầu mối đăng ký phía máy tính chưa
-                   trực tuyến. Báo đúng trạng thái, tự thử lại liên tục. */
-                if (err && err.type === 'peer-unavailable') failEnroll(peer);
+                   trực tuyến. Peer enroll dùng ID ngẫu nhiên nên
+                   unavailable-id ở đây không phải do tranh ID cố định;
+                   vẫn ghi log phân biệt với receiver/enroll-host. Lỗi
+                   báo hiệu trước khi kết nối mở thì thử lại ngay, không
+                   chờ hết openTimer. */
+                var type = err && err.type;
+                blog('PEER_ERROR', 'enroll-client:' + (type || 'unknown'));
+                if (['peer-unavailable', 'unavailable-id', 'network', 'server-error',
+                     'socket-error', 'socket-closed', 'browser-incompatible'].indexOf(type) !== -1) {
+                  failEnroll(peer);
+                }
               });
               peer.on('disconnected', function () {
                 if (enrollPeer === peer && !peer.destroyed) {
@@ -3057,7 +3114,11 @@
               });
             });
           }).catch(function () {
+            if (gen !== enrollGen) return;
             enrollState = 'offline';
+            enrollStartedAt = 0;
+            enrollWaitingSince = 0;
+            blog('ENROLL_FAILED', 'setup');
             updatePresence();
             scheduleEnrollRetry();
           });
@@ -3072,6 +3133,8 @@
           if (!data || !data.type) return;
           if (data.type === 'enroll-waiting') {
             enrollState = 'waiting';
+            if (!enrollWaitingSince) enrollWaitingSince = Date.now();
+            blog('ENROLL_WAITING', 'fp=' + (data.fingerprint || enrollFingerprint));
             if (data.fingerprint) enrollFingerprint = data.fingerprint;
             setSystemState('checking',
               'Bé Bìn đã tự xin kết nối, đang chờ Muse trên máy tính xác nhận thiết bị này một lần. Bình không cần nhập mã; lệnh/tin xếp hàng và tự gửi ngay khi nối được.',
@@ -3079,6 +3142,8 @@
             updatePresence();
           } else if (data.type === 'enroll-rejected') {
             enrollState = 'rejected';
+            enrollWaitingSince = 0;
+            clearInterval(enrollResendTimer);
             addAudit('Muse phía máy tính chưa duyệt thiết bị này', 'Bé Bìn sẽ tự xin kết nối lại');
             setSystemState('checking',
               'Muse phía máy tính chưa duyệt thiết bị này. Bé Bìn sẽ tự xin kết nối lại; Bình không cần nhập mã.',
@@ -3282,8 +3347,12 @@
             });
             peer.on('error', function (err) {
               if (enrollHostPeer !== peer) return;
-              /* unavailable-id: tab/máy khác đang giữ đầu mối đăng ký;
-                 máy này tự thử nhận lại, không cần ai bấm. */
+              blog('PEER_ERROR', 'enroll-host:' + ((err && err.type) || 'unknown'));
+              /* unavailable-id: tab/máy khác đang giữ đầu mối đăng ký
+                 (ID cố định suy từ khoá công khai đã ghim); máy này tự
+                 thử nhận lại sau 15 giây, không cần ai bấm. Trong lúc
+                 đó yêu cầu enroll của điện thoại đi tới tab đang giữ
+                 ID, nên máy chính thấy approve=0. */
               try { peer.destroy(); } catch (e) {}
               enrollHostPeer = null;
               enrollHostState = 'Đầu mối duyệt thiết bị đang tự nối lại (' + ((err && err.type) || 'mạng') + ')…';
@@ -3656,9 +3725,12 @@
             });
             peer.on('error', function (err) {
               var type = err && err.type;
-              /* Chỉ peer-unavailable (máy đội chưa trực tuyến) mới huỷ
-                 lượt nối kênh lệnh ngay; lỗi báo hiệu thoáng qua không
-                 được làm app báo offline rồi chờ nhịp nối lại. */
+              /* Caller dùng ID ngẫu nhiên: unavailable-id ở đây không
+                 phải tranh ID cố định. Chỉ peer-unavailable (máy đội
+                 chưa trực tuyến) mới huỷ lượt nối kênh lệnh ngay; lỗi
+                 báo hiệu thoáng qua không được làm app báo offline rồi
+                 chờ nhịp nối lại. */
+              blog('PEER_ERROR', 'caller:' + (type || 'unknown'));
               if (type === 'peer-unavailable' && cmdAttemptFail) cmdAttemptFail();
               if ((callState === 'ringing') && type === 'peer-unavailable') {
                 /* Máy đội chưa/không còn trực tuyến: tự gọi lại vài lần
@@ -3708,8 +3780,10 @@
            lượt nối bị kẹt quá lâu thay vì hiện offline mãi. */
         function kickReconnect() {
           if (receiverOn || deviceRole === 'team') return;
-          if (typeof pairingSecret === 'undefined' || !pairingSecret) { startAutoEnroll(); return; }
+          /* Cờ receiverDesired cũ sót lại trên máy gọi không được chặn
+             enroll/kết nối: máy này không phải máy đội thì gỡ cờ trước. */
           if (receiverDesired) setReceiverDesired(false);
+          if (typeof pairingSecret === 'undefined' || !pairingSecret) { startAutoEnroll(); return; }
           if (cmdState === 'online' && cmdConn && cmdConn.open) return;
           clearTimeout(reconnectTimer);
           reconnectDelay = 2000;
@@ -3783,6 +3857,14 @@
                     cmdState = 'online';
                     cmdFailCount = 0;
                     reconnectDelay = 2000;
+                    /* Đã xác thực được bằng khoá hiện tại thì khoá không
+                       hề cũ: huỷ enroll cưỡng bức đang chờ để máy tính
+                       không còn yêu cầu duyệt thừa và điện thoại không
+                       nhắc enroll mỗi 45 giây nữa. */
+                    if (forceReenroll || enrollState === 'waiting' || enrollState === 'requesting') {
+                      forceReenroll = false;
+                      stopAutoEnroll();
+                    }
                     lastPongAt = Date.now();
                     startHeartbeat();
                     updatePresence();
@@ -3822,10 +3904,17 @@
                 conn.on('error', function () { finish(false); });
               });
             });
-          }).catch(function () {
+          }).catch(function (err) {
             cmdConnectPromise = null;
             cmdState = 'offline';
+            /* Lỗi ở tầng báo hiệu/thư viện trước đây không tăng
+               cmdFailCount nên không bao giờ kích hoạt enroll lại:
+               khoá cũ + signaling chập chờn là kẹt "Đang kiểm tra"
+               vô hạn. Đếm như một lần nối thất bại bình thường. */
+            cmdFailCount += 1;
+            blog('CMD_CONNECT_FAILED', (err && err.message) || 'signaling');
             updatePresence();
+            if (cmdFailCount >= 2) startAutoEnroll(true);
             scheduleReconnect();
             return false;
           });
@@ -4738,6 +4827,23 @@
         }
         function startReceiver() {
           if (receiverOn || receiverStarting) return;
+          /* iPhone của Bình là máy gọi, không phải máy đội: lỡ bấm Bật
+             Muse bắt máy trên điện thoại sẽ tranh đúng ID receiver/
+             enroll-host cố định với máy tính (unavailable-id, retry
+             vòng vòng) và nếu chưa có khoá còn tự sinh khoá ghép nối
+             rác trên điện thoại. Chỉ cho phép khi mở đúng mode=receive. */
+          if (isIOSDevice() &&
+              new URLSearchParams(window.location.search).get('mode') !== 'receive') {
+            setDeviceRole('caller');
+            setReceiverDesired(false);
+            receiverOn = false;
+            receiverStarting = false;
+            blog('RECEIVER_BLOCKED_IOS', 'caller-mode');
+            showToast('Điện thoại này là máy gọi của mẹ — con giữ máy ở chế độ gọi Muse trên máy tính nhé');
+            updateReceiverUi();
+            kickReconnect();
+            return;
+          }
           showCallError('');
           if (!pairingSecret) {
             /* Hệ thống tự tạo khoá kết nối phía máy tính; thiết bị của
@@ -4901,9 +5007,13 @@
               clearTimeout(openTimer);
               if (callPeer !== peer) return;
               var type = err && err.type;
+              blog('PEER_ERROR', 'receiver:' + (type || 'unknown'));
               if (type === 'unavailable-id') {
-                /* Tab/máy khác đang giữ chỗ nhận: máy này tự chờ và tự
-                   nhận lại khi máy kia đóng/tắt, không cần ai bấm lại. */
+                /* Tab/máy khác đang giữ chỗ nhận (ID cố định suy từ
+                   khoá ghép nối): máy này tự chờ 5 giây và tự nhận lại
+                   khi máy kia đóng/tắt, không cần ai bấm lại. Điện
+                   thoại lúc đó đang nối/gọi tới tab giữ ID, không phải
+                   máy chính. */
                 receiverOn = false;
                 receiverStarting = false;
                 cleanupCall();
@@ -4937,6 +5047,11 @@
           setCallStatus(receiverOn ? 'Đang chờ lệnh & cuộc gọi đến…' : 'Đã cúp máy', receiverOn ? 'busy' : '');
         });
         bindTap(document.getElementById('receiverBtn'), function () {
+          if (isIOSDevice() &&
+              new URLSearchParams(window.location.search).get('mode') !== 'receive') {
+            startReceiver(); /* guard phía trên giữ máy ở chế độ gọi + nối lại ngay */
+            return;
+          }
           if (receiverOn || receiverDesired) stopReceiver(); else startReceiver();
         });
         document.getElementById('volumeRange').addEventListener('input', function () {
