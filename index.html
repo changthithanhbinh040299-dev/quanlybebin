@@ -2335,7 +2335,7 @@
           utter.lang = 'vi-VN';
           var voice = pickVietnameseVoice();
           if (voice) utter.voice = voice;
-          utter.rate = 0.98; utter.pitch = 1; utter.volume = 1; blog('TTS_GENERATION_COMPLETED','browser-speechSynthesis'); blog('AUDIO_RECEIVED','local'); blog('TTS_PROVIDER_SELECTED', voice ? (voice.name + '/' + voice.lang) : 'none-vi-VN'); blog('TTS_GENERATION_STARTED', 'chunk=' + chunk.length);
+          utter.rate = 0.97; utter.pitch = 1.04; utter.volume = 1; blog('TTS_GENERATION_COMPLETED','browser-speechSynthesis'); blog('AUDIO_RECEIVED','local'); blog('TTS_PROVIDER_SELECTED', voice ? (voice.name + '/' + voice.lang) : 'none-vi-VN'); blog('TTS_GENERATION_STARTED', 'chunk=' + chunk.length);
           speakingUtterance = utter;
           utter.onstart = function () { blog('AUDIO_PLAYBACK_STARTED', ''); };
           utter.onend = function () { blog('AUDIO_PLAYBACK_COMPLETED', ''); if (speakingUtterance === utter) speakNextChunk(); };
@@ -2377,7 +2377,7 @@
           try {
             if (!('speechSynthesis' in window) || typeof SpeechSynthesisUtterance === 'undefined') return;
             var u = new SpeechSynthesisUtterance('.');
-            u.lang = 'vi-VN'; u.volume = 0.01; u.rate = 1; u.pitch = 1.08;
+            u.lang = 'vi-VN'; u.volume = 0.01; u.rate = 0.97; u.pitch = 1.04;
             var voice = pickVietnameseVoice(); if (voice) u.voice = voice;
             window.speechSynthesis.speak(u);
           } catch (e) {}
