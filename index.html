@@ -450,7 +450,7 @@
         *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
       }
     </style>
-  </head>
+  <style>#pairingInput,#savePairingBtn,#bridgeToken,#msgPairBtn{display:none!important}</style></head>
   <body>
     <div class="app-stage">
       <aside class="app-exterior" aria-hidden="true">
@@ -763,7 +763,7 @@
             </div>
 
             <div class="card receiver-card">
-              <h2>Ghép nối an toàn — chỉ làm một lần</h2>
+              <h2>Kết nối trực tiếp Muse — tự động</h2>
               <p class="note">Để người lạ không giả danh bắt máy, hai máy ghép nối bằng một mã riêng lưu trên từng máy. Ghép xong, mỗi lần gọi Bình chỉ bấm <b>Gọi thẳng</b>, không nhập mã nữa. Mã này không nằm trong mã nguồn trang và không đưa vào file sao lưu. <b>Trên điện thoại của Bình chỉ dán mã đội gửi vào ô dưới rồi bấm Lưu</b> — nút tạo mã chỉ dành cho máy tính của đội; lỡ bấm nhầm cũng không sao, cứ bấm <b>Gọi thẳng</b> ở trên là máy tự chuyển về máy gọi.</p>
               <p class="note" id="pairingState" style="margin-top:0.6rem"></p>
               <div class="field" style="margin-top:0.8rem"><label for="pairingInput">Mã ghép nối đội gửi cho Bình</label>
@@ -962,7 +962,7 @@
             <div class="card">
               <h2 style="font-size:1.05rem">Muse Bridge (WebSocket bảo mật)</h2>
               <p class="note" style="margin:0.3rem 0 0.8rem" id="bridgeState">Chưa cấu hình Bridge. Kênh máy tính đã ghép nối ở mục Gọi ảo vẫn hoạt động độc lập.</p>
-              <div class="field"><label for="bridgeUrl">Địa chỉ Bridge (wss://…)</label>
+              <div class="field"><label for="bridgeUrl">Kết nối Muse (tự động)</label>
                 <input id="bridgeUrl" autocomplete="off" autocapitalize="none" placeholder="wss://bridge-cua-binh.example/ws" /></div>
               <div class="field"><label for="bridgeToken">Mã xác thực Bridge (chỉ lưu trên máy này, không vào file sao lưu)</label>
                 <input id="bridgeToken" type="password" autocomplete="off" placeholder="Dán mã Bridge cấp cho Bé Bìn" /></div>
@@ -2456,7 +2456,7 @@
 
         /* Muse Bridge: đầu nối WebSocket bảo mật tới Bridge chạy trên máy
            tính. Chưa cấu hình/Bridge chưa chạy thì báo rõ, không giả lập. */
-        var bridgeConfig = storeGet('bebin-bridge', null);
+        var bridgeConfig = storeGet('bebin-bridge', null) || { url: 'wss://macoss-macbook-pro.tail513caa.ts.net/ws' }; /* tu ket noi, xac thuc thiet bi phia he thong, Binh khong nhap ma */
         var bridgeWs = null, bridgeState = 'offline', bridgeRetryTimer = null, bridgeManualOff = false, bridgePingTimer = null, bridgeRetryDelay = 5000;
         function updateBridgeUi(msg) {
           var el = document.getElementById('bridgeState');
