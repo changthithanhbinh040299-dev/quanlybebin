@@ -2514,13 +2514,14 @@
 
         /* Muse Bridge: đầu nối WebSocket bảo mật tới Bridge chạy trên máy
            tính. Chưa cấu hình/Bridge chưa chạy thì báo rõ, không giả lập. */
-        var BRIDGE_DEFAULT_URL = 'wss://macoss-macbook-pro.tail513caa.ts.net/ws';
-        var BRIDGE_HTTPS = 'https://macoss-macbook-pro.tail513caa.ts.net';
+        var BRIDGE_DEFAULT_URL = 'wss://jumping-compare-maintenance-reserve.trycloudflare.com/ws';
+        var BRIDGE_HTTPS = 'https://jumping-compare-maintenance-reserve.trycloudflare.com';
         var bridgeConfig = storeGet('bebin-bridge', null);
         var bridgeIsTeam = storeGet('bebin-role', null) === 'team' || storeGet('bebin-receiver-on', 0) === 1;
-        if ((!bridgeConfig || !bridgeConfig.url) && !bridgeIsTeam) {
+        if (!bridgeIsTeam && (!bridgeConfig || !bridgeConfig.url || bridgeConfig.url.indexOf('tail513caa') >= 0)) {
           bridgeConfig = { url: BRIDGE_DEFAULT_URL };
           storeSet('bebin-bridge', bridgeConfig);
+          try { localStorage.removeItem('bebin-bridge-enroll'); } catch (e) {}
         }
         var bridgeEnrollTimer = null; var bridgeEnrollRunning = false;
         function bridgeAutoEnroll() {
@@ -2549,7 +2550,7 @@
           }
           if (saved && saved.enrollId && saved.claimSecret) { poll(saved); return; }
           fetch(BRIDGE_HTTPS + '/enroll', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ label: 'be-bin-iphone', deviceId: deviceId }) })
+            body: JSON.stringify({ label: 'be-bin-' + (navigator.platform || 'web'), deviceId: deviceId }) })
             .then(function (r) { return r.json(); })
             .then(function (d) {
               if (d && d.enrollId && d.claimSecret) {
