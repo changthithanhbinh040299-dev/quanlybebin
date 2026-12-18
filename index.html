@@ -1126,11 +1126,26 @@
              trực tuyến. */
           if ((id === 'call' || id === 'home' || id === 'messages' || id === 'tasks') && typeof kickReconnect === 'function') kickReconnect();
         }
+        /* Mẹ chốt: nhấn thanh/nút Gọi ảo là gọi ngay Muse, không
+           màn trung gian chờ bấm thêm Gọi thẳng. Máy đội (receiver)
+           chỉ mở màn hình, không tự gọi chính mình. */
+        function goCallAndDial() {
+          goTab('call');
+          var isTeamMachine = (typeof receiverOn !== 'undefined' && receiverOn) ||
+            (typeof deviceRole !== 'undefined' && deviceRole === 'team');
+          if (!isTeamMachine && typeof startCall === 'function') startCall();
+        }
         document.querySelectorAll('.tab').forEach(function (t) {
-          bindTap(t, function () { goTab(t.getAttribute('data-tab')); });
+          bindTap(t, function () {
+            if (t.getAttribute('data-tab') === 'call') goCallAndDial();
+            else goTab(t.getAttribute('data-tab'));
+          });
         });
         document.querySelectorAll('[data-go]').forEach(function (el) {
-          bindTap(el, function () { goTab(el.getAttribute('data-go')); });
+          bindTap(el, function () {
+            if (el.getAttribute('data-go') === 'call') goCallAndDial();
+            else goTab(el.getAttribute('data-go'));
+          });
         });
         bindTap(document.getElementById('installBtn'), function () { goTab('more'); });
         ['barAvatarBtn', 'camBtn', 'changeAvatarBtn'].forEach(function (id) {
