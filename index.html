@@ -2417,11 +2417,11 @@
             var ctx = new Ctor({ latencyHint: 'interactive' });
             var src = ctx.createMediaStreamSource(rawStream);
             var highpass = ctx.createBiquadFilter();
-            highpass.type = 'highpass'; highpass.frequency.value = 85; highpass.Q.value = 0.7;
+            highpass.type = 'highpass'; highpass.frequency.value = 120; highpass.Q.value = 0.7;
             var comp = ctx.createDynamicsCompressor();
             comp.threshold.value = -26; comp.knee.value = 18; comp.ratio.value = 4;
             comp.attack.value = 0.003; comp.release.value = 0.24;
-            var makeup = ctx.createGain(); makeup.gain.value = 1.35;
+            var makeup = ctx.createGain(); makeup.gain.value = 1.0;
             var duck = ctx.createGain(); duck.gain.value = 1;
             var localAnalyser = ctx.createAnalyser(); localAnalyser.fftSize = 512;
             var dest = ctx.createMediaStreamDestination();
@@ -2491,7 +2491,7 @@
             if (shouldDuck !== g.ducked) {
               g.ducked = shouldDuck;
               try {
-                g.duckGain.gain.setTargetAtTime(shouldDuck ? 0.22 : 1,
+                g.duckGain.gain.setTargetAtTime(shouldDuck ? 0.12 : 1,
                   g.ctx.currentTime, shouldDuck ? 0.03 : 0.09);
               } catch (e) {}
             }
