@@ -2517,13 +2517,15 @@
         var BRIDGE_DEFAULT_URL = 'wss://macoss-macbook-pro.tail513caa.ts.net/ws';
         var BRIDGE_HTTPS = 'https://macoss-macbook-pro.tail513caa.ts.net';
         var bridgeConfig = storeGet('bebin-bridge', null);
-        if ((!bridgeConfig || !bridgeConfig.url) && deviceRole !== 'team') {
+        var bridgeIsTeam = storeGet('bebin-role', null) === 'team' || storeGet('bebin-receiver-on', 0) === 1;
+        if ((!bridgeConfig || !bridgeConfig.url) && !bridgeIsTeam) {
           bridgeConfig = { url: BRIDGE_DEFAULT_URL };
           storeSet('bebin-bridge', bridgeConfig);
         }
-        var bridgeEnrollTimer = null;
+        var bridgeEnrollTimer = null; var bridgeEnrollRunning = false;
         function bridgeAutoEnroll() {
-          if (deviceRole === 'team' || storeGet('bebin-bridge-token', '')) return;
+          if (bridgeIsTeam || bridgeEnrollRunning || storeGet('bebin-bridge-token', '')) return;
+          bridgeEnrollRunning = true;
           var saved = storeGet('bebin-bridge-enroll', null);
           function poll(enroll) {
             fetch(BRIDGE_HTTPS + '/enroll/' + enroll.enrollId, { headers: { 'X-Enroll-Claim': enroll.claimSecret } })
@@ -2540,7 +2542,7 @@
                   bridgeEnrollTimer = setTimeout(function () { poll(enroll); }, 4000);
                 } else {
                   try { localStorage.removeItem('bebin-bridge-enroll'); } catch (e) {}
-                  bridgeEnrollTimer = setTimeout(bridgeAutoEnroll, 15000);
+                  bridgeEnrollRunning = false; bridgeEnrollTimer = setTimeout(bridgeAutoEnroll, 15000);
                 }
               })
               .catch(function () { bridgeEnrollTimer = setTimeout(function () { poll(enroll); }, 8000); });
@@ -2553,9 +2555,9 @@
               if (d && d.enrollId && d.claimSecret) {
                 storeSet('bebin-bridge-enroll', d);
                 poll(d);
-              } else bridgeEnrollTimer = setTimeout(bridgeAutoEnroll, 15000);
+              } else bridgeEnrollRunning = false; bridgeEnrollTimer = setTimeout(bridgeAutoEnroll, 15000);
             })
-            .catch(function () { bridgeEnrollTimer = setTimeout(bridgeAutoEnroll, 12000); });
+            .catch(function () { bridgeEnrollRunning = false; bridgeEnrollTimer = setTimeout(bridgeAutoEnroll, 12000); });
         }
         var bridgeWs = null, bridgeState = 'offline', bridgeRetryTimer = null, bridgeManualOff = false, bridgePingTimer = null, bridgeRetryDelay = 5000;
         function updateBridgeUi(msg) {
@@ -2585,7 +2587,7 @@
           }
           bridgeManualOff = false;
           var token = storeGet('bebin-bridge-token', '');
-          if (!token && deviceRole !== 'team') {
+          if (!token && !bridgeIsTeam) {
             bridgeState = 'connecting';
             updateBridgeUi('Đang tự kết nối với Muse — đội duyệt thiết bị phía máy tính, Bình không cần nhập mã…');
             renderSystemState();
