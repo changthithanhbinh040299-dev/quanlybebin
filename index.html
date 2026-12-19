@@ -464,6 +464,10 @@
         *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
       }
     </style>
+      <script src="https://telegram.org/js/telegram-web-app.js"></script>
+    <script>
+      (function(){try{var tg=window.Telegram&&window.Telegram.WebApp;if(tg){tg.ready();tg.expand();document.documentElement.dataset.telegram='1';}}catch(e){}})();
+    </script>
   </head>
   <body>
     <div class="app-stage">
@@ -626,7 +630,7 @@
               <div class="stat"><strong id="statSkills">68</strong><span>skill đã lưu</span></div>
               <div class="stat"><strong id="statCerts">16</strong><span>chứng chỉ</span></div>
             </div>
-            <p class="note" style="margin-bottom:0.9rem" id="statsNote">Bản 2340 · 5 phần Chat/Orchestrator/Bridge/Task Manager/System Monitor · Số liệu dự án chụp ngày 18/12/2026. Khi Muse trên máy tính/Bridge gửi số liệu mới qua kênh đồng bộ, các ô trên tự cập nhật và ghi rõ giờ nhận; chưa nhận được số mới thì giữ nguyên số chụp này, không tự bịa số.</p>
+            <p class="note" style="margin-bottom:0.9rem" id="statsNote">Bản 2350 Telegram · 5 phần Chat/Orchestrator/Bridge/Task Manager/System Monitor · Số liệu dự án chụp ngày 18/12/2026. Khi Muse trên máy tính/Bridge gửi số liệu mới qua kênh đồng bộ, các ô trên tự cập nhật và ghi rõ giờ nhận; chưa nhận được số mới thì giữ nguyên số chụp này, không tự bịa số.</p>
 
             <h2 class="section-title">Dự án — nhấn vào để mở đầu việc</h2>
             <div id="projectList"></div>
@@ -722,7 +726,7 @@
                 </button>
               </div>
               <div class="call-error" id="callError" hidden></div>
-                            <p class="note" style="margin-top:0.9rem;text-align:left"><b>Muse AI là người bắt máy:</b> Bình bấm <b>Gọi thẳng</b> ở trên, Muse trên máy tính tự bắt máy, chào bằng giọng nói, nghe lệnh rồi phản hồi bằng giọng nói ngay tại đây. Khử vọng/khử ồn bật cứng hai máy, mic tự tắt khi Muse đang nói để không vọng vòng lặp, âm lượng nghe mặc định 100%.</p>
+                            <p class="note" style="margin-top:0.9rem;text-align:left"><b>Muse AI là người bắt máy:</b> Bình bấm <b>Gọi thẳng</b> ở trên, Muse trên máy tính tự bắt máy, chào bằng giọng nói, nghe lệnh rồi phản hồi bằng giọng nói ngay tại đây. Khử vọng/khử ồn bật cứng hai máy, mic tự tắt khi Muse đang nói để không vọng vòng lặp, âm lượng nghe mặc định 65%.</p>
 <p class="note" id="directConnLine" style="margin-top:0.55rem">Kết nối trực tiếp Muse AI: đang kiểm tra…</p>
               <p class="note" style="margin-top:0.35rem">Bình có thể nói ngay trong cuộc gọi: <b>“Báo cáo hôm nay”</b>, <b>“Lịch hôm nay”</b>, <b>“Việc đang mở”</b>, <b>“Thêm việc …”</b> — Bé Bìn trả lời nhanh bằng giọng nói; lệnh cần xử lý sâu tự gửi sang Muse trên máy tính.</p>
               <div class="state-steps" id="callStateSteps" style="justify-content:center" aria-label="Trạng thái Muse"></div>
@@ -733,9 +737,9 @@
                 <span id="callTranscriptText"></span>
               </div>
               <div class="audio-panel" id="audioPanel">
-                <label for="volumeRange">Âm lượng nghe <span id="volumeValue">100%</span></label>
-                <input type="range" id="volumeRange" min="0" max="100" step="5" value="100" aria-label="Âm lượng nghe cuộc gọi" />
-                <p class="note">Âm lượng phát trong app mặc định 100% cho rõ; Bình kéo thanh này xuống khi muốn giảm tiếng/bớt vọng. Trên iPhone Bình dùng thêm nút âm lượng của máy.</p>
+                <label for="volumeRange">Âm lượng nghe <span id="volumeValue">65%</span></label>
+                <input type="range" id="volumeRange" min="0" max="100" step="5" value="65" aria-label="Âm lượng nghe cuộc gọi" />
+                <p class="note">Âm lượng phát trong app mặc định 65% theo mức Bình chốt; Bình kéo thanh này khi muốn chỉnh tiếng. Trên iPhone Bình dùng thêm nút âm lượng của máy.</p>
                 <div id="levelMeters" hidden>
                   <div class="meter-row"><span class="meter-name">Mic máy này</span><span class="meter"><i id="localMeter"></i></span></div>
                   <div class="meter-row"><span class="meter-name">Tiếng phía kia</span><span class="meter remote"><i id="remoteMeter"></i></span></div>
@@ -2212,7 +2216,7 @@
           var rows = [
             ['1', 'Chat — Bé Bìn trên điện thoại', navigator.onLine ? 'ok' : 'off',
               navigator.onLine ? 'Đang mở' : 'Offline',
-              'Bản 2325 · ' + (standalone ? 'màn hình chính/PWA' : 'trình duyệt') +
+              'Bản 2350 Telegram · ' + (document.documentElement.dataset.telegram ? 'Telegram Mini App' : (standalone ? 'màn hình chính/PWA' : 'trình duyệt')) +
               ' · hàng đợi trên máy này: ' + localQ + ' mục. Mất mạng vẫn mở bản đã lưu, lệnh xếp hàng.'],
             ['2', 'Orchestrator — Muse Core trên MacBook', onlineBridge || teamOnline ? 'ok' : 'off',
               onlineBridge || teamOnline ? (STATE_LABEL[systemState.code] || systemState.code) : 'Offline',
@@ -2455,7 +2459,7 @@
           var voice = pickVietnameseVoice();
           if (!voice) { blog('TTS_FAILED', 'none-vi-VN'); showCallTranscript('Muse nhắn…', chunk); finishSpeaking(); return; }
           utter.voice = voice; utter.lang = voice.lang || 'vi-VN';
-          utter.rate = 0.98; utter.pitch = 1.0; utter.volume = 1; /* Linh vi-VN: trong trẻo, ấm, hơi cao/sáng, ngắt câu tự nhiên, loa 100% */ blog('TTS_GENERATION_COMPLETED','browser-speechSynthesis'); blog('AUDIO_RECEIVED','local'); blog('TTS_PROVIDER_SELECTED', voice ? (voice.name + '/' + voice.lang) : 'none-vi-VN'); blog('TTS_GENERATION_STARTED', 'chunk=' + chunk.length);
+          utter.rate = 0.98; utter.pitch = 1.0; utter.volume = 0.65; /* Linh vi-VN: trong trẻo, ấm, hơi cao/sáng, ngắt câu tự nhiên, loa 65% theo mẹ chốt */ blog('TTS_GENERATION_COMPLETED','browser-speechSynthesis'); blog('AUDIO_RECEIVED','local'); blog('TTS_PROVIDER_SELECTED', voice ? (voice.name + '/' + voice.lang) : 'none-vi-VN'); blog('TTS_GENERATION_STARTED', 'chunk=' + chunk.length);
           speakingUtterance = utter;
           utter.onstart = function () { blog('AUDIO_PLAYBACK_STARTED', ''); };
           utter.onend = function () { blog('AUDIO_PLAYBACK_COMPLETED', ''); if (speakingUtterance === utter) speakNextChunk(); };
@@ -2921,7 +2925,7 @@
         var sendStream = null;   /* luồng mic đã qua lọc/nén/chống vọng để gửi đi */
         var audioGraph = null;   /* WebAudio: lọc trầm, nén tiếng, cổng chống vọng */
         var receiverMicOk = true;
-        var callVolume = 100; /* mở app luôn loa 100%, mẹ tự kéo giảm trong phiên khi muốn */
+        var callVolume = 65; /* mở app loa 65% theo mẹ chốt, không tự tăng 100% */
         var callState = 'idle'; /* idle | starting | ringing | connected */
         var pendingCallAfterEnroll = false; /* nhấn Gọi ảo khi chưa enroll: enroll xong tự gọi tiếp, mẹ không bấm lần hai */
         var receiverOn = false, callTimerInt = null, callStartedAt = 0, ringTimeout = null;
@@ -3665,12 +3669,10 @@
           return /iP(hone|ad|od)/.test(navigator.userAgent) ||
             (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
         }
-        /* Âm lượng phát trong app mặc định 100% ở cả hai máy cho rõ tiếng;
-           Bình/đội kéo thanh trượt giảm khi muốn, mức đã chọn được nhớ cho
-           lần gọi sau. Chống vọng do khử vọng + cổng chống vọng lo, không
-           hạ sẵn âm lượng của Bình. */
+        /* Âm lượng phát trong app mặc định 65% ở cả hai máy theo mẹ chốt;
+           không tự tăng 100%. Bình kéo thanh trượt khi muốn chỉnh. */
         function applyVolume() {
-          var v = callVolume == null ? 100 : callVolume;
+          var v = callVolume == null ? 65 : callVolume;
           v = Math.max(0, Math.min(100, Number(v) || 0));
           document.getElementById('volumeRange').value = v;
           document.getElementById('volumeValue').textContent = v + '%';
@@ -3697,7 +3699,10 @@
           sendStream = rawStream;
           audioGraph = null;
           var Ctor = window.AudioContext || window.webkitAudioContext;
-          if (receiverOn || isIOSDevice() || !Ctor) return rawStream; /* receiver giu AEC goc chong vong loa-micro */
+          /* Receiver MacBook: giữ luồng mic gốc để Chrome AEC dùng tiếng loa
+             làm tham chiếu khử vọng. Đưa qua WebAudio destination làm mất
+             tham chiếu AEC, loa 100% lọt lại micro thành vọng (23:36). */
+          if (receiverOn || isIOSDevice() || !Ctor) return rawStream;
           try {
             var ctx = new Ctor({ latencyHint: 'interactive', sampleRate: 48000 });
             var src = ctx.createMediaStreamSource(rawStream);
