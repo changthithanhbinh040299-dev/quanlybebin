@@ -402,6 +402,17 @@
       .sys-grid { display:grid; grid-template-columns:1fr 1fr; gap:0.55rem; margin-top:0.85rem; }
       .sys-cell { background:#f2f9ff; border:1.5px solid var(--border); border-radius:12px; padding:0.6rem 0.75rem; font-size:0.8rem; line-height:1.45; color:var(--dim); }
       .sys-cell b { display:block; color:var(--text); font-size:0.86rem; }
+      .five-parts { margin-top:0.9rem; border-top:1.5px dashed var(--border); padding-top:0.8rem; }
+      .five-parts h3 { font-size:0.98rem; margin:0 0 0.25rem; }
+      .five-row { display:flex; gap:0.65rem; align-items:flex-start; padding:0.62rem 0; border-bottom:1px solid var(--border); }
+      .five-row:last-child { border-bottom:0; }
+      .five-num { flex:0 0 1.65rem; width:1.65rem; height:1.65rem; border-radius:999px; background:#e8f3ff; color:#155da8; font-weight:800; display:flex; align-items:center; justify-content:center; font-size:0.82rem; }
+      .five-main { flex:1; min-width:0; }
+      .five-main b { display:block; font-size:0.9rem; }
+      .five-main span { display:block; color:var(--dim); font-size:0.8rem; line-height:1.45; overflow-wrap:anywhere; }
+      .five-pill { flex:0 0 auto; font-size:0.7rem; font-weight:800; border-radius:999px; padding:0.22rem 0.5rem; background:#fff1e0; color:#9a4a00; }
+      .five-pill.ok { background:#dcf5e5; color:#0b6e36; }
+      .five-pill.off { background:#ffe1e1; color:#9b1c1c; }
       .state-steps { display:flex; flex-wrap:wrap; gap:0.4rem; margin-top:0.85rem; }
       .state-step { font-size:0.74rem; font-weight:700; padding:0.38rem 0.65rem; border-radius:999px; background:var(--surface-2); color:var(--dim); border:1.5px solid transparent; }
       .state-step.active { background:var(--accent); color:#fff; border-color:var(--accent); }
@@ -531,6 +542,11 @@
                 <button class="mini-btn blue" id="reconnectBtn">Kết nối lại ngay</button>
                 <button class="mini-btn" id="syncNowBtn">Đồng bộ dữ liệu ngay</button>
               </div>
+              <div class="five-parts" id="fiveParts" aria-label="Năm phần Bé Bìn">
+                <h3>5 phần Bé Bìn — trạng thái thật</h3>
+                <p class="note" id="fivePartsNote">Đang chờ số liệu thật từ app/Bridge; chưa nối được sẽ ghi Offline, không giả Online.</p>
+                <div id="fivePartsList"></div>
+              </div>
             </div>
 
             <div class="brand-panel">
@@ -610,7 +626,7 @@
               <div class="stat"><strong id="statSkills">68</strong><span>skill đã lưu</span></div>
               <div class="stat"><strong id="statCerts">16</strong><span>chứng chỉ</span></div>
             </div>
-            <p class="note" style="margin-bottom:0.9rem" id="statsNote">Bản 0810 · Số liệu chụp ngày 18/12/2026. Khi Muse trên máy tính/Bridge gửi số liệu mới qua kênh đồng bộ, các ô trên tự cập nhật và ghi rõ giờ nhận; chưa nhận được số mới thì giữ nguyên số chụp này, không tự bịa số.</p>
+            <p class="note" style="margin-bottom:0.9rem" id="statsNote">Bản 2210 · 5 phần Chat/Orchestrator/Bridge/Task Manager/System Monitor · Số liệu dự án chụp ngày 18/12/2026. Khi Muse trên máy tính/Bridge gửi số liệu mới qua kênh đồng bộ, các ô trên tự cập nhật và ghi rõ giờ nhận; chưa nhận được số mới thì giữ nguyên số chụp này, không tự bịa số.</p>
 
             <h2 class="section-title">Dự án — nhấn vào để mở đầu việc</h2>
             <div id="projectList"></div>
@@ -2170,6 +2186,71 @@
           });
           return c;
         }
+        var fivePartMonitor = null, lastMonitorAt = 0;
+        function fiveAge(sec) {
+          sec = Math.max(0, Math.round(Number(sec) || 0));
+          if (sec < 60) return sec + ' giây';
+          if (sec < 3600) return Math.round(sec / 60) + ' phút';
+          return Math.round(sec / 360) / 10 + ' giờ';
+        }
+        function renderFiveParts() {
+          var list = document.getElementById('fivePartsList');
+          if (!list) return;
+          var m = fivePartMonitor || {};
+          var onlineBridge = typeof bridgeState !== 'undefined' && bridgeState === 'online';
+          var teamOnline = (typeof receiverOn !== 'undefined' && receiverOn) ||
+            (typeof isTeamOnline === 'function' && isTeamOnline());
+          var localQ = (typeof commandQueue !== 'undefined' && commandQueue ? commandQueue.length : 0) +
+            (typeof pendingResults !== 'undefined' && pendingResults ? pendingResults.length : 0);
+          var jc = jobCounts();
+          var agents = m.agents ? Object.keys(m.agents).filter(function (k) { return m.agents[k]; }) : [];
+          var counts = m.jobCounts || {};
+          var rows = [
+            ['1', 'Chat — Bé Bìn trên điện thoại', navigator.onLine ? 'ok' : 'off',
+              navigator.onLine ? 'Đang mở' : 'Offline',
+              'Bản 2210 · ' + (standalone ? 'màn hình chính/PWA' : 'trình duyệt') +
+              ' · hàng đợi trên máy này: ' + localQ + ' mục. Mất mạng vẫn mở bản đã lưu, lệnh xếp hàng.'],
+            ['2', 'Orchestrator — Muse Core trên MacBook', onlineBridge || teamOnline ? 'ok' : 'off',
+              onlineBridge || teamOnline ? (STATE_LABEL[systemState.code] || systemState.code) : 'Offline',
+              onlineBridge || teamOnline
+                ? (systemState.detail || 'Sẵn sàng nhận việc') + (systemState.agent ? ' · Agent: ' + systemState.agent : '') +
+                  (agents.length ? ' · công cụ đang chạy: ' + agents.join(', ') : '')
+                : 'Chưa nối được Muse Core; app không giả vờ AI đang hoạt động.'],
+            ['3', 'Bridge — API/WebSocket/WebRTC', onlineBridge ? 'ok' : (teamOnline ? 'warn' : 'off'),
+              onlineBridge ? 'Online' : (teamOnline ? 'Kênh trực tiếp' : 'Offline'),
+              onlineBridge
+                ? 'Đường: ' + ((bridgeConfig && bridgeConfig.endpoint) || 'đã xác thực') +
+                  (lastLatencyMs != null ? ' · độ trễ ' + lastLatencyMs + ' ms' : '') +
+                  (m.wsClients != null ? ' · ' + m.wsClients + ' kết nối WS' : '') +
+                  ' · Terminal không mở ra Internet.'
+                : teamOnline ? 'Đang dùng kênh trực tiếp tới máy tính; Bridge WS chưa xác thực trong phiên này.'
+                : 'Chưa xác thực Bridge; tự dò Serve/Funnel/đường hầm dự phòng, mẹ không nhập mã.'],
+            ['4', 'Task Manager — việc & hàng đợi', onlineBridge || teamOnline ? 'ok' : 'warn',
+              jc.active + ' đang chờ/chạy',
+              'Trên máy này: ' + jc.completed + ' hoàn thành · ' + jc.failed + ' lỗi · ' + jc.cancelled + ' đã huỷ.' +
+              (m.jobCounts ? ' Bridge: ' + (counts.queued || 0) + ' xếp hàng · ' +
+                ((counts.thinking || 0) + (counts.executing || 0)) + ' đang xử lý · ' +
+                (counts.done || 0) + ' xong · ' + (counts.error || 0) + ' lỗi' +
+                (m.oldestQueuedAge != null ? ' · chờ lâu nhất ' + fiveAge(m.oldestQueuedAge) : '') + '.'
+                : ' Chưa nhận số hàng đợi Bridge trong phiên này.') +
+              ' Số dự án vẫn ghi rõ ngày chụp khi chưa live CMS.'],
+            ['5', 'System Monitor — MacBook & receiver', onlineBridge || teamOnline ? 'ok' : 'off',
+              onlineBridge || teamOnline ? 'Đang theo dõi' : 'Offline',
+              (m.battery ? 'Pin: ' + m.battery + '. ' : '') +
+              (m.thermal ? 'Nhiệt/hiệu năng: ' + m.thermal + '. ' : '') +
+              'Receiver gọi: ' + (teamOnline ? 'đang chờ/bắt máy' : 'chưa thấy trực tuyến') + '. ' +
+              (lastMonitorAt ? 'Cập nhật monitor lúc ' + fmtTime(lastMonitorAt) + '.' : 'Chưa nhận monitor từ Bridge trong phiên này.')]
+          ];
+          list.innerHTML = rows.map(function (r) {
+            return '<div class="five-row"><div class="five-num">' + r[0] + '</div>' +
+              '<div class="five-main"><b>' + esc(r[1]) + '</b><span>' + esc(r[4]) + '</span></div>' +
+              '<span class="five-pill ' + r[2] + '">' + esc(r[3]) + '</span></div>';
+          }).join('');
+          var note = document.getElementById('fivePartsNote');
+          if (note) note.textContent = lastMonitorAt
+            ? 'Monitor thật từ MacBook/Bridge, cập nhật lúc ' + fmtTime(lastMonitorAt) + '. MacBook tắt/ngủ thì các phần 2–5 báo Offline.'
+            : 'Chưa nhận monitor từ Bridge; trạng thái dưới đây lấy từ kết nối thật của app, không dùng số mẫu.';
+        }
         function renderSystemState() {
           var badge = document.getElementById('sysBadge');
           if (!badge) return;
@@ -2236,6 +2317,7 @@
             jobsLine.textContent = 'Job trên máy này: ' + jc.active + ' đang chờ/đang chạy · ' +
               jc.completed + ' hoàn thành · ' + jc.failed + ' lỗi · ' + jc.cancelled + ' đã huỷ.';
           }
+          renderFiveParts();
           var modeText = document.getElementById('modeText');
           var modeDot = document.getElementById('modeDot');
           if (modeText) {
@@ -2716,6 +2798,7 @@
             }
             else if (data.type === 'system-state') handleRemoteSystemState(data);
             else if (data.type === 'dashboard-state') {
+              fivePartMonitor = data.monitor || data; lastMonitorAt = Date.now();
               if (data.stats) applyStats(data.stats); document.getElementById('statsNote').textContent = 'Dashboard đồng bộ từ MacBook lúc ' + fmtTime(Date.now()) + ' · ' + String(data.battery || '') + ' · hàng đợi ' + ((data.queue || []).length) + ' việc.'; addAudit('Dashboard đồng bộ từ MacBook', 'Pin ' + String(data.battery || '') + ' · hàng đợi ' + ((data.queue || []).length));
               lastSyncAt = Date.now(); renderSystemState();
             }
