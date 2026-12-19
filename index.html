@@ -626,7 +626,7 @@
               <div class="stat"><strong id="statSkills">68</strong><span>skill đã lưu</span></div>
               <div class="stat"><strong id="statCerts">16</strong><span>chứng chỉ</span></div>
             </div>
-            <p class="note" style="margin-bottom:0.9rem" id="statsNote">Bản 2312 · 5 phần Chat/Orchestrator/Bridge/Task Manager/System Monitor · Số liệu dự án chụp ngày 18/12/2026. Khi Muse trên máy tính/Bridge gửi số liệu mới qua kênh đồng bộ, các ô trên tự cập nhật và ghi rõ giờ nhận; chưa nhận được số mới thì giữ nguyên số chụp này, không tự bịa số.</p>
+            <p class="note" style="margin-bottom:0.9rem" id="statsNote">Bản 2320 · 5 phần Chat/Orchestrator/Bridge/Task Manager/System Monitor · Số liệu dự án chụp ngày 18/12/2026. Khi Muse trên máy tính/Bridge gửi số liệu mới qua kênh đồng bộ, các ô trên tự cập nhật và ghi rõ giờ nhận; chưa nhận được số mới thì giữ nguyên số chụp này, không tự bịa số.</p>
 
             <h2 class="section-title">Dự án — nhấn vào để mở đầu việc</h2>
             <div id="projectList"></div>
@@ -2212,7 +2212,7 @@
           var rows = [
             ['1', 'Chat — Bé Bìn trên điện thoại', navigator.onLine ? 'ok' : 'off',
               navigator.onLine ? 'Đang mở' : 'Offline',
-              'Bản 2312 · ' + (standalone ? 'màn hình chính/PWA' : 'trình duyệt') +
+              'Bản 2320 · ' + (standalone ? 'màn hình chính/PWA' : 'trình duyệt') +
               ' · hàng đợi trên máy này: ' + localQ + ' mục. Mất mạng vẫn mở bản đã lưu, lệnh xếp hàng.'],
             ['2', 'Orchestrator — Muse Core trên MacBook', onlineBridge || teamOnline ? 'ok' : 'off',
               onlineBridge || teamOnline ? (STATE_LABEL[systemState.code] || systemState.code) : 'Offline',
@@ -2384,20 +2384,25 @@
           var btn = document.getElementById('museVoiceToggleBtn');
           if (btn) btn.textContent = 'Muse đọc kết quả: ' + (museVoiceOn ? 'Bật' : 'Tắt');
         }
+        var cachedViVoice = null;
+        try { window.speechSynthesis.onvoiceschanged = function () { cachedViVoice = null; }; } catch (e) {}
         function pickVietnameseVoice() {
+          if (cachedViVoice) return cachedViVoice;
           try {
             var voices = window.speechSynthesis.getVoices() || [];
-            return voices.find(function (v) { return /(linh|hoaimy|hoai my|female|nữ)/i.test(v.name || '') && /^vi/i.test(v.lang || ''); }) ||
+            cachedViVoice = voices.find(function (v) { return /(linh|hoaimy|hoai my|female|nữ)/i.test(v.name || '') && /^vi/i.test(v.lang || ''); }) ||
               voices.find(function (v) { return /^vi(-|_)VN/i.test(v.lang || ''); }) ||
               voices.find(function (v) { return /^vi(-|_)/i.test(v.lang || ''); }) ||
               voices.find(function (v) { return /viet/i.test(v.name || ''); }) || null;
+            return cachedViVoice;
           } catch (e) { return null; }
         }
         function cleanSpokenText(text) {
           return String(text || '')
             .replace(/https?:\/\/\S+/g, 'đường link trong app')
-            .replace(/\bClaude\b/g, 'Miu')
-            .replace(/\bOnAir\b/g, 'On E')
+            .replace(/\bClaude\b/g, 'Miu-xờ')
+            .replace(/\bOnAir\b/g, 'On-e')
+            .replace(/(\d)\s*%/g, '$1 phần trăm')
             .replace(/\bBé Bìn\b/g, 'Bé Bìn')
             .replace(/[*_#>`~]/g, ' ')
             .replace(/\s+/g, ' ').trim().slice(0, 900);
@@ -2421,8 +2426,17 @@
           micEnabledBeforeSpeak = null;
           if (typeof callRecTrack !== 'undefined' && callRecTrack) callRecTrack.enabled = true;
         }
+        var speakResumeTimer = null, remoteMutedBeforeSpeak = null;
+        function setRemoteAudioMuted(muted) {
+          document.querySelectorAll('audio').forEach(function (a) {
+            if (muted && remoteMutedBeforeSpeak === null) remoteMutedBeforeSpeak = a.muted;
+            a.muted = muted ? true : !!remoteMutedBeforeSpeak;
+          });
+          if (!muted) remoteMutedBeforeSpeak = null;
+        }
         function finishSpeaking() {
           speakingUtterance = null; speakChunks = [];
+          clearInterval(speakResumeTimer); setRemoteAudioMuted(false);
           restoreMicAfterSpeak();
           if (typeof callState !== 'undefined' && callState === 'connected') {
             setVoiceState('listening', (typeof receiverOn !== 'undefined' && receiverOn)
@@ -2461,10 +2475,8 @@
             setVoiceState('speaking', 'Muse gửi lời nhắn về Bé Bìn; máy này chưa đọc thành tiếng được, Bình đọc chữ trên màn hình nhé.', false);
             return false;
           }
-          if (speakingUtterance) {
-            try { window.speechSynthesis.cancel(); } catch (e) {}
-            speakingUtterance = null; speakChunks = [];
-          }
+          try { window.speechSynthesis.cancel(); } catch (e) {}
+          speakingUtterance = null; speakChunks = [];
           /* Tắt mic + tạm dừng nhận diện trong lúc Muse nói: chống vọng vòng */
           if (typeof localStream !== 'undefined' && localStream) {
             var track = localStream.getAudioTracks()[0];
@@ -2474,17 +2486,24 @@
           if (typeof pauseRecognitionForSpeak === 'function') pauseRecognitionForSpeak();
           speakChunks = clean.replace(/(\d)\.(\d)/g, '$1,$2').match(/[^.!?…]+[.!?…]*/g) || [clean];
           speakChunks = speakChunks.map(function (c) { return c.trim(); }).filter(Boolean);
+          setRemoteAudioMuted(true);
           setVoiceState('speaking', 'Muse đang nói với Bình.');
-          speakNextChunk();
+          clearInterval(speakResumeTimer);
+          speakResumeTimer = setInterval(function () { try { if (window.speechSynthesis.paused) window.speechSynthesis.resume(); } catch (e) {} }, 5000);
+          setTimeout(speakNextChunk, 120);
           return true;
         }
         function primeVoiceForCall() {
           try {
-            if (!('speechSynthesis' in window) || typeof SpeechSynthesisUtterance === 'undefined') return;
-            var u = new SpeechSynthesisUtterance('.');
-            u.lang = 'vi-VN'; u.volume = 0.01; u.rate = 0.97; u.pitch = 1.04;
-            var voice = pickVietnameseVoice(); if (voice) u.voice = voice;
-            window.speechSynthesis.speak(u);
+            var AC = window.AudioContext || window.webkitAudioContext;
+            if (AC) {
+              var ctx = primeVoiceForCall._ctx || (primeVoiceForCall._ctx = new AC());
+              if (ctx.state === 'suspended') ctx.resume();
+              var src = ctx.createBufferSource();
+              src.buffer = ctx.createBuffer(1, 1, 22050);
+              src.connect(ctx.destination); src.start(0);
+            }
+            if ('speechSynthesis' in window) window.speechSynthesis.resume();
           } catch (e) {}
         }
         function stopSpeaking() {
@@ -2609,9 +2628,8 @@
            Serve đạt kiểm chứng. App tự dò /health theo thứ tự, tự enroll
            và tự duyệt phía MacBook; mẹ không nhập mã trên mọi hệ điều hành. */
         var BRIDGE_ENDPOINTS = [
-          { name: 'Tailscale Serve (mạng riêng)', https: 'https://macoss-macbook-pro.tail513caa.ts.net', ws: 'wss://macoss-macbook-pro.tail513caa.ts.net/ws' },
-          { name: 'Tailscale Funnel (dự phòng)', https: 'https://macoss-macbook-pro.tail513caa.ts.net:8443', ws: 'wss://macoss-macbook-pro.tail513caa.ts.net:8443/ws' },
-          { name: 'Đường hầm hiện tại (dự phòng)', https: 'https://association-ends-ringtone-heat.trycloudflare.com', ws: 'wss://association-ends-ringtone-heat.trycloudflare.com/ws' }
+          { name: 'Tailscale Funnel (đường chính)', https: 'https://macoss-macbook-pro.tail513caa.ts.net:8443', ws: 'wss://macoss-macbook-pro.tail513caa.ts.net:8443/ws' },
+          { name: 'Tailscale Serve (mạng riêng)', https: 'https://macoss-macbook-pro.tail513caa.ts.net', ws: 'wss://macoss-macbook-pro.tail513caa.ts.net/ws' }
         ];
         var BRIDGE_DEFAULT_URL = BRIDGE_ENDPOINTS[0].ws;
         var BRIDGE_HTTPS = BRIDGE_ENDPOINTS[0].https;
@@ -2625,7 +2643,7 @@
         }
         function bridgeProbe(endpoint) {
           var controller = ('AbortController' in window) ? new AbortController() : null;
-          var timer = controller ? setTimeout(function () { controller.abort(); }, 2500) : null;
+          var timer = controller ? setTimeout(function () { controller.abort(); }, 1500) : null;
           return fetch(endpoint.https + '/health', { cache: 'no-store', signal: controller ? controller.signal : undefined })
             .then(function (r) { if (timer) clearTimeout(timer); return r.ok ? r.json() : null; })
             .then(function (d) { return !!(d && d.ok); })
@@ -2780,10 +2798,10 @@
               clearInterval(bridgePingTimer);
               bridgePingTimer = setInterval(function () {
                 if (bridgeState === 'online' && bridgeWs) {
-                  if (Date.now() - lastPongAt > 60000) { try { bridgeWs.close(); } catch (e) {} return; }
+                  if (Date.now() - lastPongAt > 20000) { try { bridgeWs.close(); } catch (e) {} return; }
                   try { bridgeWs.send(JSON.stringify({ type: 'ping', at: Date.now() })); } catch (e) {}
                 }
-              }, 20000);
+              }, 8000);
               flushCommandQueue();
               requestStateSync();
             } else if (data.type === 'auth-error' || data.type === 'error') {
@@ -2840,7 +2858,7 @@
         function scheduleBridgeRetry() {
           clearTimeout(bridgeRetryTimer);
           bridgeRetryTimer = setTimeout(function () { connectBridge(false); }, bridgeRetryDelay);
-          bridgeRetryDelay = Math.min(Math.round(bridgeRetryDelay * 1.8), 60000);
+          bridgeRetryDelay = Math.min(Math.round(bridgeRetryDelay * 1.8), 15000);
           renderSystemState();
         }
         document.getElementById('bridgeConnectBtn').addEventListener('click', function () {
