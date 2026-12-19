@@ -2521,7 +2521,7 @@
         var BRIDGE_ENDPOINTS = [
           { name: 'Tailscale Serve (mạng riêng)', https: 'https://macoss-macbook-pro.tail513caa.ts.net', ws: 'wss://macoss-macbook-pro.tail513caa.ts.net/ws' },
           { name: 'Tailscale Funnel (dự phòng)', https: 'https://macoss-macbook-pro.tail513caa.ts.net:8443', ws: 'wss://macoss-macbook-pro.tail513caa.ts.net:8443/ws' },
-          { name: 'Đường hầm hiện tại (dự phòng)', https: 'https://association-ends-ringtone-heat.trycloudflare.com', ws: 'wss://association-ends-ringtone-heat.trycloudflare.com/ws' }
+          { name: 'Đường hầm hiện tại (dự phòng)', https: 'https://specifies-broken-units-record.trycloudflare.com', ws: 'wss://specifies-broken-units-record.trycloudflare.com/ws' }
         ];
         var BRIDGE_DEFAULT_URL = BRIDGE_ENDPOINTS[0].ws;
         var BRIDGE_HTTPS = BRIDGE_ENDPOINTS[0].https;
@@ -2544,24 +2544,26 @@
         function selectBridgeEndpoint(startIndex) {
           if (bridgeManual) { bridgeEndpointReady = true; return Promise.resolve(true); }
           if (bridgeSelecting) return bridgeSelecting;
-          var order = [], i;
-          for (i = 0; i < BRIDGE_ENDPOINTS.length; i++) order.push((startIndex + i) % BRIDGE_ENDPOINTS.length);
-          function tryNext(pos) {
-            if (pos >= order.length) { bridgeEndpointReady = false; return false; }
-            var idx = order[pos], endpoint = BRIDGE_ENDPOINTS[idx];
-            return bridgeProbe(endpoint).then(function (ok) {
-              if (!ok) return tryNext(pos + 1);
-              bridgeEndpointIndex = idx; bridgeEndpointReady = true;
-              BRIDGE_HTTPS = endpoint.https;
-              bridgeConfig = { url: endpoint.ws, endpoint: endpoint.name };
-              storeSet('bebin-bridge', bridgeConfig);
-              var input = document.getElementById('bridgeUrl');
-              if (input) input.value = endpoint.ws;
-              addAudit('Đã chọn đường Bridge', endpoint.name + ' — tự kết nối, không nhập mã');
-              return true;
-            });
-          }
-          bridgeSelecting = tryNext(0).then(function (ok) { bridgeSelecting = null; return ok; });
+          /* Do song song moi duong (Serve chinh, Funnel, tunnel du phong):
+             uu tien Serve neu thong, khong thi duong nhanh nhat thong.
+             Tranh cho tuan tu tung duong chet lam cham ket noi tren 4G. */
+          var probes = BRIDGE_ENDPOINTS.map(function (endpoint, idx) {
+            return bridgeProbe(endpoint).then(function (ok) { return { idx: idx, endpoint: endpoint, ok: ok }; });
+          });
+          bridgeSelecting = Promise.all(probes).then(function (results) {
+            bridgeSelecting = null;
+            var chosen = null, i;
+            for (i = 0; i < results.length; i++) if (results[i].ok) { chosen = results[i]; break; }
+            if (!chosen) { bridgeEndpointReady = false; return false; }
+            bridgeEndpointIndex = chosen.idx; bridgeEndpointReady = true;
+            BRIDGE_HTTPS = chosen.endpoint.https;
+            bridgeConfig = { url: chosen.endpoint.ws, endpoint: chosen.endpoint.name };
+            storeSet("bebin-bridge", bridgeConfig);
+            var input = document.getElementById("bridgeUrl");
+            if (input) input.value = chosen.endpoint.ws;
+            addAudit("Đã chọn đường Bridge", chosen.endpoint.name + " — tự kết nối, không nhập mã");
+            return true;
+          });
           return bridgeSelecting;
         }
         var bridgeEnrollTimer = null; var bridgeEnrollRunning = false;
