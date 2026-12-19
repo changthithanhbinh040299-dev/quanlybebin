@@ -626,7 +626,7 @@
               <div class="stat"><strong id="statSkills">68</strong><span>skill đã lưu</span></div>
               <div class="stat"><strong id="statCerts">16</strong><span>chứng chỉ</span></div>
             </div>
-            <p class="note" style="margin-bottom:0.9rem" id="statsNote">Bản 2325 · 5 phần Chat/Orchestrator/Bridge/Task Manager/System Monitor · Số liệu dự án chụp ngày 18/12/2026. Khi Muse trên máy tính/Bridge gửi số liệu mới qua kênh đồng bộ, các ô trên tự cập nhật và ghi rõ giờ nhận; chưa nhận được số mới thì giữ nguyên số chụp này, không tự bịa số.</p>
+            <p class="note" style="margin-bottom:0.9rem" id="statsNote">Bản 2340 · 5 phần Chat/Orchestrator/Bridge/Task Manager/System Monitor · Số liệu dự án chụp ngày 18/12/2026. Khi Muse trên máy tính/Bridge gửi số liệu mới qua kênh đồng bộ, các ô trên tự cập nhật và ghi rõ giờ nhận; chưa nhận được số mới thì giữ nguyên số chụp này, không tự bịa số.</p>
 
             <h2 class="section-title">Dự án — nhấn vào để mở đầu việc</h2>
             <div id="projectList"></div>
@@ -3697,7 +3697,7 @@
           sendStream = rawStream;
           audioGraph = null;
           var Ctor = window.AudioContext || window.webkitAudioContext;
-          if (isIOSDevice() || !Ctor) return rawStream;
+          if (receiverOn || isIOSDevice() || !Ctor) return rawStream; /* receiver giu AEC goc chong vong loa-micro */
           try {
             var ctx = new Ctor({ latencyHint: 'interactive', sampleRate: 48000 });
             var src = ctx.createMediaStreamSource(rawStream);
@@ -3761,12 +3761,12 @@
               Math.min(100, Math.sqrt(remoteRms) * 180) + '%';
             var now = Date.now();
             if (remoteRms > 0.025) g.lastRemoteLoud = now;
-            var remoteActive = now - g.lastRemoteLoud < 320;
-            var localSpeaking = localRms > 0.04 && localRms > remoteRms * 1.25;
+            var remoteActive = now - g.lastRemoteLoud < 650;
+            var localSpeaking = localRms > 0.06 && localRms > remoteRms * 2.5;
             var shouldDuck = remoteActive && !localSpeaking;
             /* Cổng chống nhiễu: không ai nói thì hạ mic xuống để tiếng quạt/
                phòng không truyền sang phía kia; Bình nói là mở lại ngay. */
-            var targetGain = shouldDuck ? 0.05 : (localRms < 0.01 ? 0.10 : 1);
+            var targetGain = shouldDuck ? 0.01 : (localRms < 0.01 ? 0.10 : 1);
             if (callState === 'connected' && !speakingUtterance) {
               if (remoteActive && !localSpeaking) {
                 setVoiceState('speaking', receiverOn ? 'Bình đang nói, máy tính đang nghe.' : 'Phía máy tính đang nói.', false);
