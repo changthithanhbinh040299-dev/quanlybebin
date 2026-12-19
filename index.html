@@ -4764,8 +4764,21 @@
             sendGreeting();
             clearTimeout(greetingTimer);
             greetingTimer = setTimeout(sendGreeting, 1500);
+            setTimeout(sendGreeting, 4000);
+            setTimeout(sendGreeting, 8000);
           } else {
             showCallTranscript('Muse đang nghe…', 'Bình cứ nói lệnh, Bé Bìn tự gửi cho Muse và đọc câu trả lời thành tiếng.');
+            /* Lời chào dự phòng phía điện thoại: kênh dữ liệu chậm/không xác
+               thực kịp thì mẹ vẫn nghe tiếng bắt máy trong 3 giây, không
+               nghe im lặng tưởng chưa ai bắt. Lời chào thật tới trước thì
+               greetedCallId đã khớp và không chào trùng. */
+            var fallbackCallId = currentCallId;
+            setTimeout(function () {
+              if (callState === 'connected' && greetedCallId !== fallbackCallId) {
+                greetedCallId = fallbackCallId;
+                speakAsMuse('Alo mẹ Bình, con Bé Bìn nghe đây ạ. Mẹ nói lệnh cho con nhé.');
+              }
+            }, 3000);
             callListenIntent = true; /* Muse nói xong lời chào là tự nghe tiếp */
             if (typeof startCallListening === 'function') {
               setTimeout(function () {
