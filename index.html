@@ -626,7 +626,7 @@
               <div class="stat"><strong id="statSkills">68</strong><span>skill đã lưu</span></div>
               <div class="stat"><strong id="statCerts">16</strong><span>chứng chỉ</span></div>
             </div>
-            <p class="note" style="margin-bottom:0.9rem" id="statsNote">Bản 2248 · 5 phần Chat/Orchestrator/Bridge/Task Manager/System Monitor · Số liệu dự án chụp ngày 18/12/2026. Khi Muse trên máy tính/Bridge gửi số liệu mới qua kênh đồng bộ, các ô trên tự cập nhật và ghi rõ giờ nhận; chưa nhận được số mới thì giữ nguyên số chụp này, không tự bịa số.</p>
+            <p class="note" style="margin-bottom:0.9rem" id="statsNote">Bản 2312 · 5 phần Chat/Orchestrator/Bridge/Task Manager/System Monitor · Số liệu dự án chụp ngày 18/12/2026. Khi Muse trên máy tính/Bridge gửi số liệu mới qua kênh đồng bộ, các ô trên tự cập nhật và ghi rõ giờ nhận; chưa nhận được số mới thì giữ nguyên số chụp này, không tự bịa số.</p>
 
             <h2 class="section-title">Dự án — nhấn vào để mở đầu việc</h2>
             <div id="projectList"></div>
@@ -1091,7 +1091,11 @@
         var scrollArea = document.getElementById('scrollArea');
         var toast = document.getElementById('toast');
         var toastTimer = null;
-        if ('serviceWorker' in navigator && location.protocol === 'https:') { navigator.serviceWorker.register('sw.js').catch(function(){}); }
+        if ('serviceWorker' in navigator && location.protocol === 'https:') {
+            var swReloaded=false;
+            navigator.serviceWorker.addEventListener('controllerchange',function(){ if(swReloaded||sessionStorage.getItem('bebin-sw-2312'))return; swReloaded=true; sessionStorage.setItem('bebin-sw-2312','1'); location.reload(); });
+            navigator.serviceWorker.register('sw.js?v=20261219-2312',{updateViaCache:'none'}).then(function(r){return r.update();}).catch(function(){});
+          }
         function showToast(msg) {
           toast.textContent = msg;
           toast.classList.add('show');
@@ -2208,7 +2212,7 @@
           var rows = [
             ['1', 'Chat — Bé Bìn trên điện thoại', navigator.onLine ? 'ok' : 'off',
               navigator.onLine ? 'Đang mở' : 'Offline',
-              'Bản 2248 · ' + (standalone ? 'màn hình chính/PWA' : 'trình duyệt') +
+              'Bản 2312 · ' + (standalone ? 'màn hình chính/PWA' : 'trình duyệt') +
               ' · hàng đợi trên máy này: ' + localQ + ' mục. Mất mạng vẫn mở bản đã lưu, lệnh xếp hàng.'],
             ['2', 'Orchestrator — Muse Core trên MacBook', onlineBridge || teamOnline ? 'ok' : 'off',
               onlineBridge || teamOnline ? (STATE_LABEL[systemState.code] || systemState.code) : 'Offline',
