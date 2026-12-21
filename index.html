@@ -630,7 +630,7 @@
               <div class="stat"><strong id="statSkills">68</strong><span>skill đã lưu</span></div>
               <div class="stat"><strong id="statCerts">16</strong><span>chứng chỉ</span></div>
             </div>
-            <p class="note" style="margin-bottom:0.9rem" id="statsNote">Bản 2350 Telegram · 5 phần Chat/Orchestrator/Bridge/Task Manager/System Monitor · Số liệu dự án chụp ngày 18/12/2026. Khi Muse trên máy tính/Bridge gửi số liệu mới qua kênh đồng bộ, các ô trên tự cập nhật và ghi rõ giờ nhận; chưa nhận được số mới thì giữ nguyên số chụp này, không tự bịa số.</p>
+            <p class="note" style="margin-bottom:0.9rem" id="statsNote">Bản 2112 MicFix · 5 phần Chat/Orchestrator/Bridge/Task Manager/System Monitor · Số liệu dự án chụp ngày 18/12/2026. Khi Muse trên máy tính/Bridge gửi số liệu mới qua kênh đồng bộ, các ô trên tự cập nhật và ghi rõ giờ nhận; chưa nhận được số mới thì giữ nguyên số chụp này, không tự bịa số.</p>
 
             <h2 class="section-title">Dự án — nhấn vào để mở đầu việc</h2>
             <div id="projectList"></div>
@@ -2216,7 +2216,7 @@
           var rows = [
             ['1', 'Chat — Bé Bìn trên điện thoại', navigator.onLine ? 'ok' : 'off',
               navigator.onLine ? 'Đang mở' : 'Offline',
-              'Bản 2350 Telegram · ' + (document.documentElement.dataset.telegram ? 'Telegram Mini App' : (standalone ? 'màn hình chính/PWA' : 'trình duyệt')) +
+              'Bản 2112 MicFix · ' + (document.documentElement.dataset.telegram ? 'Telegram Mini App' : (standalone ? 'màn hình chính/PWA' : 'trình duyệt')) +
               ' · hàng đợi trên máy này: ' + localQ + ' mục. Mất mạng vẫn mở bản đã lưu, lệnh xếp hàng.'],
             ['2', 'Orchestrator — Muse Core trên MacBook', onlineBridge || teamOnline ? 'ok' : 'off',
               onlineBridge || teamOnline ? (STATE_LABEL[systemState.code] || systemState.code) : 'Offline',
@@ -2430,7 +2430,7 @@
           micEnabledBeforeSpeak = null;
           if (typeof callRecTrack !== 'undefined' && callRecTrack) callRecTrack.enabled = true;
         }
-        var speakResumeTimer = null, remoteMutedBeforeSpeak = null;
+        var speakResumeTimer = null, remoteMutedBeforeSpeak = null, speakWatchdogTimer = null;
         function setRemoteAudioMuted(muted) {
           document.querySelectorAll('audio').forEach(function (a) {
             if (muted && remoteMutedBeforeSpeak === null) remoteMutedBeforeSpeak = a.muted;
@@ -2440,13 +2440,18 @@
         }
         function finishSpeaking() {
           speakingUtterance = null; speakChunks = [];
-          clearInterval(speakResumeTimer); setRemoteAudioMuted(false);
+          clearInterval(speakResumeTimer); clearTimeout(speakWatchdogTimer);
+          setRemoteAudioMuted(false);
           restoreMicAfterSpeak();
           if (typeof callState !== 'undefined' && callState === 'connected') {
             setVoiceState('listening', (typeof receiverOn !== 'undefined' && receiverOn)
               ? 'Muse đã nói xong, đang nghe Bình nói tiếp.'
               : 'Muse đã nói xong, đang nghe Bình nói lệnh tiếp.');
-            if (typeof resumeCallListening === 'function') resumeCallListening();
+            if (typeof resumeCallListening === 'function') {
+              /* iOS/WKWebView cần một nhịp nhả audio session sau TTS;
+                 mở mic/nghe lại ngay lập tức dễ bị recognizer chết lặng. */
+              setTimeout(resumeCallListening, 400);
+            }
           } else if (typeof listening === 'undefined' || !listening) {
             setVoiceState('idle', 'Muse đã nói xong.');
           }
@@ -2461,9 +2466,20 @@
           utter.voice = voice; utter.lang = voice.lang || 'vi-VN';
           utter.rate = 0.98; utter.pitch = 1.0; utter.volume = 0.65; /* Linh vi-VN: trong trẻo, ấm, hơi cao/sáng, ngắt câu tự nhiên, loa 65% theo mẹ chốt */ blog('TTS_GENERATION_COMPLETED','browser-speechSynthesis'); blog('AUDIO_RECEIVED','local'); blog('TTS_PROVIDER_SELECTED', voice ? (voice.name + '/' + voice.lang) : 'none-vi-VN'); blog('TTS_GENERATION_STARTED', 'chunk=' + chunk.length);
           speakingUtterance = utter;
+          clearTimeout(speakWatchdogTimer);
+          /* Watchdog: iOS/Telegram có lúc không bắn onend/onerror của TTS.
+             Không có mốc này mic bị tắt và recognizer bị pause vĩnh viễn,
+             đúng triệu chứng mẹ nghe Muse nhưng Muse không nghe mẹ. */
+          speakWatchdogTimer = setTimeout(function () {
+            if (speakingUtterance !== utter) return;
+            blog('TTS_WATCHDOG', 'chars=' + chunk.length);
+            try { window.speechSynthesis.cancel(); } catch (e) {}
+            speakingUtterance = null;
+            speakNextChunk();
+          }, Math.max(4500, Math.min(22000, chunk.length * 115 + 3000)));
           utter.onstart = function () { blog('AUDIO_PLAYBACK_STARTED', ''); };
-          utter.onend = function () { blog('AUDIO_PLAYBACK_COMPLETED', ''); if (speakingUtterance === utter) speakNextChunk(); };
-          utter.onerror = function (ev) { blog('TTS_FAILED', (ev && ev.error) || 'utterance'); if (speakingUtterance === utter) speakNextChunk(); };
+          utter.onend = function () { clearTimeout(speakWatchdogTimer); blog('AUDIO_PLAYBACK_COMPLETED', ''); if (speakingUtterance === utter) speakNextChunk(); };
+          utter.onerror = function (ev) { clearTimeout(speakWatchdogTimer); blog('TTS_FAILED', (ev && ev.error) || 'utterance'); if (speakingUtterance === utter) speakNextChunk(); };
           try { window.speechSynthesis.speak(utter); }
           catch (e) { finishSpeaking(); }
         }
@@ -2485,7 +2501,12 @@
           /* Tắt mic + tạm dừng nhận diện trong lúc Muse nói: chống vọng vòng */
           if (typeof localStream !== 'undefined' && localStream) {
             var track = localStream.getAudioTracks()[0];
-            if (track) { micEnabledBeforeSpeak = track.enabled; track.enabled = false; }
+            if (track) {
+              /* Chỉ ghi trạng thái mic ở lần nói đầu tiên. Lời chào/kết quả
+                 chồng nhau từng ghi đè true bằng false rồi restore vẫn tắt. */
+              if (micEnabledBeforeSpeak === null) micEnabledBeforeSpeak = track.enabled;
+              track.enabled = false;
+            }
           }
           if (typeof callRecTrack !== 'undefined' && callRecTrack) callRecTrack.enabled = false;
           if (typeof pauseRecognitionForSpeak === 'function') pauseRecognitionForSpeak();
@@ -2503,6 +2524,7 @@
             var AC = window.AudioContext || window.webkitAudioContext;
             if (AC) {
               var ctx = primeVoiceForCall._ctx || (primeVoiceForCall._ctx = new AC());
+              window.__bebinAudioCtx = ctx;
               if (ctx.state === 'suspended') ctx.resume();
               var src = ctx.createBufferSource();
               src.buffer = ctx.createBuffer(1, 1, 22050);
@@ -5398,7 +5420,7 @@
            không cần bấm thêm nút nào. Trình duyệt không nhận diện được thì
            tự ghi từng đoạn tiếng gửi sang máy tính (fallback bên dưới). */
         var callListenIntent = false, recognitionMode = 'command';
-        var recognitionRunning = false, recognitionPausedForSpeak = false;
+        var recognitionRunning = false, recognitionPausedForSpeak = false, recognitionUnavailableForCall = false;
         var callFinalText = '', callSubmitTimer = null;
         var voiceBtn = document.getElementById('voiceBtn');
         document.getElementById('voiceSupportNote').textContent = SpeechRecognitionCtor
@@ -5412,8 +5434,21 @@
             : (SpeechRecognitionCtor ? 'Nói lệnh' : 'Nói lệnh (chưa hỗ trợ)');
           if (on) document.getElementById('liveTranscript').hidden = false;
         }
+        function preferCallRecorder() {
+          var standalone = (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) ||
+            window.navigator.standalone === true;
+          /* WKWebView Telegram/PWA iOS thường expose webkitSpeechRecognition
+             nhưng service-not-allowed hoặc chết lặng sau TTS. Ghi đoạn tiếng
+             từ mic WebRTC đã được cấp quyền là đường chắc chắn hơn. */
+          return recognitionUnavailableForCall ||
+            (typeof isIOSDevice === 'function' && isIOSDevice() &&
+              (!!document.documentElement.dataset.telegram || standalone));
+        }
         function startListening(mode) {
           recognitionMode = mode === 'call' ? 'call' : 'command';
+          if (recognitionMode === 'call' && preferCallRecorder()) {
+            callListenIntent = true; startCallRecorder(); return;
+          }
           if (!SpeechRecognitionCtor) {
             if (recognitionMode === 'call') { startCallRecorder(); return; }
             showToast('Trình duyệt chưa nhận diện giọng nói — Bình ghi âm lệnh hoặc nhập chữ nhé');
@@ -5429,7 +5464,9 @@
           recognition.interimResults = true;
           recognition.continuous = true;
           recognition.maxAlternatives = 1;
+          var rec = recognition;
           recognition.onresult = function (event) {
+            if (recognition !== rec) return;
             if (speakingUtterance || (typeof recognitionPausedForSpeak !== 'undefined' && recognitionPausedForSpeak)) return;
             var interim = '';
             for (var i = event.resultIndex; i < event.results.length; i++) {
@@ -5460,9 +5497,11 @@
             }
           };
           recognition.onerror = function (event) {
-            recogHadError = true;
+            if (recognition !== rec) return;
+            recogHadError = true; recognitionRunning = false;
             if (event.error === 'not-allowed' || event.error === 'service-not-allowed') {
               if (recognitionMode === 'call') {
+                recognitionUnavailableForCall = true;
                 /* Nhận diện bị chặn không được làm chết cuộc gọi tiếng:
                    chuyển sang ghi đoạn tiếng gửi Muse nghe lại. */
                 showCallTranscript('Muse vẫn nghe tiếng của Bình qua cuộc gọi',
@@ -5475,6 +5514,7 @@
               }
             } else if (event.error === 'network') {
               if (recognitionMode === 'call') {
+                recognitionUnavailableForCall = true;
                 showCallTranscript('Muse vẫn nghe tiếng của Bình qua cuộc gọi',
                   'Nhận diện chữ đang lỗi mạng, Bé Bìn tự gửi đoạn tiếng của Bình sang máy tính cho Muse nghe.');
                 startCallRecorder();
@@ -5487,6 +5527,7 @@
             /* no-speech / aborted: để onend tự nghe tiếp nếu Bình chưa bấm dừng */
           };
           recognition.onend = function () {
+            if (recognition !== rec) return;
             recognitionRunning = false;
             var wantListen = recognitionMode === 'call' ? callListenIntent : listenIntent;
             if (recognitionPausedForSpeak || speakingUtterance) return; /* Muse nói xong sẽ tự nghe lại */
@@ -5515,7 +5556,8 @@
               document.getElementById('liveInterim').textContent = '';
             }
           } catch (e) {
-            if (recognitionMode === 'call') startCallRecorder();
+            recognitionRunning = false;
+            if (recognitionMode === 'call') { recognitionUnavailableForCall = true; startCallRecorder(); }
             else {
               listenIntent = false;
               showToast('Chưa bật được nhận diện giọng nói — Bình thử lại hoặc ghi âm lệnh nhé');
@@ -5533,15 +5575,19 @@
           stopCallRecorder(true);
         }
         function pauseRecognitionForSpeak() {
-          if (recognition && recognitionRunning) {
-            recognitionPausedForSpeak = true;
-            try { recognition.stop(); } catch (e) {}
+          recognitionPausedForSpeak = true;
+          if (recognition) {
+            var old = recognition;
+            recognition = null; recognitionRunning = false;
+            /* abort + phiên mới sau TTS: recognizer iOS giữ qua TTS có thể
+               không bắn onresult/onerror/onend nữa. */
+            try { old.abort(); } catch (e) { try { old.stop(); } catch (e2) {} }
           }
         }
         function startCallListening() {
           if (receiverOn || callState !== 'connected') return;
           callListenIntent = true;
-          if (SpeechRecognitionCtor && !callRec) startListening('call');
+          if (SpeechRecognitionCtor && !callRec && !preferCallRecorder()) startListening('call');
           else startCallRecorder();
         }
         function resumeCallListening() {
@@ -5551,7 +5597,7 @@
           else if (listenIntent && !recognitionRunning) startListening('command');
         }
         function stopCallListening() {
-          callListenIntent = false;
+          callListenIntent = false; recognitionUnavailableForCall = false;
           clearTimeout(callSubmitTimer);
           callFinalText = '';
           if (recognitionMode === 'call' && recognition) {
@@ -5659,7 +5705,7 @@
           var rawTrack = localStream.getAudioTracks()[0];
           if (!rawTrack) return;
           try {
-            callRecTrack = rawTrack.clone();
+            callRecTrack = rawTrack.clone(); callRecTrack.enabled = !speakingUtterance;
             callRecStream = new MediaStream([callRecTrack]);
             var candidates = ['audio/mp4', 'audio/webm;codecs=opus', 'audio/webm', 'audio/ogg;codecs=opus'];
             var mime = candidates.find(function (m) {
@@ -5675,11 +5721,11 @@
               var duration = (Date.now() - callRecStarted) / 1000;
               var blob = new Blob(callRecChunks, { type: callRec.mimeType || mime || 'audio/webm' });
               var hadSpeech = callRecSpeech && !callRecDiscard;
+              var discard = callRecDiscard;
               callRec = null;
               if (callRecStream) callRecStream.getTracks().forEach(function (t) { t.stop(); });
               callRecStream = null; callRecTrack = null;
-              if (callRecCtx) { try { callRecCtx.close(); } catch (e) {} callRecCtx = null; }
-              if (hadSpeech && duration >= 0.8 && blob.size > 1200) {
+              var sendBlob = function () {
                 enqueueCommand('voice-audio',
                   '[Lệnh giọng nói trong cuộc gọi ' + fmtDuration(duration) + ' — Muse nghe đoạn tiếng này]',
                   blob, blob.type, Math.round(duration));
@@ -5687,6 +5733,28 @@
                 speakAsMuse(isTeamOnline()
                   ? 'Muse đã nhận lệnh của Bình. Bình chờ Muse một chút nhé.'
                   : 'Máy tính đang mất kết nối. Đoạn tiếng của Bình đã xếp hàng, máy tính mở lại là Muse nhận ngay.');
+              };
+              if (!discard && duration >= 0.8 && blob.size > 1200) {
+                if (hadSpeech) sendBlob();
+                else if (callRecCtx && callRecCtx.decodeAudioData && blob.arrayBuffer) {
+                  /* Analyser iOS có thể suspended nên VAD báo im lặng oan.
+                     Giải mã chính đoạn ghi để đo tiếng trước khi bỏ. */
+                  blob.arrayBuffer().then(function (buf) {
+                    return callRecCtx.decodeAudioData(buf);
+                  }).then(function (audio) {
+                    var peakRms = 0;
+                    for (var ch = 0; ch < audio.numberOfChannels; ch++) {
+                      var data = audio.getChannelData(ch), win = 2048;
+                      for (var i = 0; i + win <= data.length; i += win) {
+                        var sum = 0;
+                        for (var j = i; j < i + win; j++) sum += data[j] * data[j];
+                        peakRms = Math.max(peakRms, Math.sqrt(sum / win));
+                      }
+                    }
+                    blog('CALL_REC_RMS', peakRms.toFixed(4));
+                    if (peakRms > 0.008 && callState === 'connected') sendBlob();
+                  }).catch(function () {});
+                }
               }
               if (callListenIntent && callState === 'connected' && !speakingUtterance) {
                 setTimeout(startCallRecorder, 250);
@@ -5694,7 +5762,9 @@
             };
             var Ctor = window.AudioContext || window.webkitAudioContext;
             if (Ctor) {
-              callRecCtx = new Ctor();
+              callRecCtx = window.__bebinAudioCtx || new Ctor();
+              window.__bebinAudioCtx = callRecCtx;
+              if (callRecCtx.state === 'suspended') callRecCtx.resume().catch(function () {});
               var srcNode = callRecCtx.createMediaStreamSource(callRecStream);
               var analyser = callRecCtx.createAnalyser();
               analyser.fftSize = 512;
@@ -5705,10 +5775,10 @@
                 if (speakingUtterance) { callRecLastLoud = Date.now(); return; }
                 var rms = analyserRms(analyser, buf);
                 var now = Date.now();
-                if (rms > 0.035) { callRecSpeech = true; callRecLastLoud = now; }
+                if (rms > 0.015) { callRecSpeech = true; callRecLastLoud = now; }
                 var dur = (now - callRecStarted) / 1000;
                 if ((callRecSpeech && now - callRecLastLoud > 1100) || dur > 30 ||
-                    (!callRecSpeech && dur > 12)) {
+                    (!callRecSpeech && dur > 10)) {
                   try { callRec.stop(); } catch (e) {}
                 }
               }, 120);
